@@ -19,6 +19,8 @@ import net.minecraftforge.fml.common.Mod;
 @Mod.EventBusSubscriber(modid = ApostleEnhancement.MOD_ID)
 public final class EntityReplacer {
 
+    private static final String APOLLYON_TAG = "isApollyon";
+
     private EntityReplacer() {
     }
 
@@ -35,14 +37,19 @@ public final class EntityReplacer {
             return;
         }
 
+        CompoundTag tag = new CompoundTag();
+        apostle.saveWithoutId(tag);
+
+        if (tag.getBoolean(APOLLYON_TAG)) {
+            return;
+        }
+
         EntityType<AEApostle> type = AEEntities.APOSTLE.get();
         AEApostle replacement = type.create(server);
         if (replacement == null) {
             return;
         }
 
-        CompoundTag tag = new CompoundTag();
-        apostle.saveWithoutId(tag);
         replacement.load(tag);
 
         Component custom = replacement.getCustomName();
