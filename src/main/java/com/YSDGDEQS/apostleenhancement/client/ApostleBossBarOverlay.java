@@ -3,11 +3,11 @@
 package com.YSDGDEQS.apostleenhancement.client;
 
 import com.Polarice3.Goety.client.events.BossBarEvent;
-import com.Polarice3.Goety.common.entities.boss.Apostle;
 import com.Polarice3.Goety.common.entities.util.SummonApostle;
 import com.Polarice3.Goety.config.MainConfig;
 import com.Polarice3.Goety.config.MobsConfig;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -128,45 +128,50 @@ public final class ApostleBossBarOverlay {
         if (level == null) {
             return;
         }
-        if (lastLevel != level) {
+
+        if (level != lastLevel) {
             lastLevel = level;
             ENTRANCES.clear();
             RITUAL_BARS.clear();
             FILL_STATES.clear();
             EXITS.clear();
+            FRAME_BLENDS.clear();
             RITUAL_ORIGINS.clear();
             HANDOFFS.clear();
+            cachedFullName = "";
+            cachedName = "";
+            cachedTitle = "";
         }
 
+        UUID barId = event.getBossEvent().getId();
         float now = level.getGameTime() + event.getPartialTick();
         prune(now);
 
-        UUID barId = event.getBossEvent().getId();
         if (isGhostBar(barId)) {
             event.setCanceled(true);
             return;
         }
 
         Mob boss = BossBarEvent.BOSS_BARS.get(barId);
-        if (boss instanceof Apostle apostle) {
+        if (boss instanceof AEApostle apostle) {
             if (!MainConfig.SpecialBossBar.get()) {
                 return;
             }
             renderApostle(event, minecraft, apostle, now);
             return;
         }
+
         if (isRitualBar(event.getBossEvent())) {
             if (!MainConfig.SpecialBossBar.get()) {
                 return;
             }
-            RITUAL_BARS.put(barId, now);
             renderRitual(event, minecraft, now);
         }
     }
 
     private static boolean isGhostBar(UUID barId) {
         for (Exit exit : EXITS.values()) {
-            if (exit.riseStart >= 0.0F && barId.equals(exit.barId)) {
+            if (exit.riseStart >= 0.0F && exit.barId.equals(barId)) {
                 return true;
             }
         }
@@ -180,7 +185,7 @@ public final class ApostleBossBarOverlay {
         }
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (level == null || EXITS.isEmpty() || !MainConfig.SpecialBossBar.get()) {
+        if (level == null || EXITS.isEmpty()) {
             return;
         }
 
@@ -247,7 +252,7 @@ public final class ApostleBossBarOverlay {
     }
 
     private static void renderApostle(CustomizeGuiOverlayEvent.BossEventProgress event,
-                                      Minecraft minecraft, Apostle apostle, float now) {
+                                      Minecraft minecraft, AEApostle apostle, float now) {
         event.setCanceled(true);
 
         GuiGraphics graphics = event.getGuiGraphics();
@@ -327,7 +332,7 @@ public final class ApostleBossBarOverlay {
         }
     }
 
-    private static float frameBlend(Apostle apostle, float now) {
+    private static float frameBlend(AEApostle apostle, float now) {
         Blend blend = FRAME_BLENDS.computeIfAbsent(apostle.getUUID(), k -> {
             Blend created = new Blend();
             created.value = apostle.isSecondPhase() ? 1.0F : 0.0F;
@@ -347,13 +352,13 @@ public final class ApostleBossBarOverlay {
         private float time;
     }
 
-    private static float collapseTicks(Apostle apostle) {
+    private static float collapseTicks(AEApostle apostle) {
         boolean fancy = MobsConfig.FancierApostleDeath.get()
                 || (apostle.isInNether() && MobsConfig.ApostleNetherFancyDeath.get());
         return fancy ? DEATH_COLLAPSE_FANCY : DEATH_COLLAPSE_PLAIN;
     }
 
-    private static Handoff takeHandoff(Apostle apostle, float now) {
+    private static Handoff takeHandoff(AEApostle apostle, float now) {
         Iterator<Handoff> iterator = HANDOFFS.iterator();
         while (iterator.hasNext()) {
             Handoff handoff = iterator.next();
