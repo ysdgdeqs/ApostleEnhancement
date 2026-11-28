@@ -3,6 +3,7 @@
 package com.YSDGDEQS.apostleenhancement.client;
 
 import com.Polarice3.Goety.client.events.BossBarEvent;
+import com.Polarice3.Goety.common.entities.ModEntityType;
 import com.Polarice3.Goety.common.entities.util.SummonApostle;
 import com.Polarice3.Goety.config.MainConfig;
 import com.Polarice3.Goety.config.MobsConfig;
@@ -112,7 +113,6 @@ public final class ApostleBossBarOverlay {
     private static String cachedTitle = "";
 
     private static ClientLevel lastLevel;
-    private static String ritualName;
 
     private ApostleBossBarOverlay() {
     }
@@ -224,14 +224,7 @@ public final class ApostleBossBarOverlay {
         if (BossBarEvent.BOSS_BARS.containsKey(bar.getId())) {
             return false;
         }
-        String name = bar.getName().getString();
-        if (name.equals(ApostleEnhancement.RITUAL_BAR_NAME)) {
-            return true;
-        }
-        if (ritualName == null) {
-            ritualName = Component.translatable("entity.goety.apostle").getString();
-        }
-        return name.equals(ritualName);
+        return bar.getName().getString().equals(ApostleEnhancement.RITUAL_BAR_NAME);
     }
 
     private static void prune(float now) {
@@ -397,6 +390,9 @@ public final class ApostleBossBarOverlay {
         double best = Double.MAX_VALUE;
         for (SummonApostle summon : minecraft.level.getEntitiesOfClass(SummonApostle.class,
                 minecraft.player.getBoundingBox().inflate(64.0D))) {
+            if (summon.getType() != ModEntityType.SUMMON_APOSTLE.get()) {
+                continue;
+            }
             double distance = summon.distanceToSqr(minecraft.player);
             if (distance < best) {
                 best = distance;
@@ -467,7 +463,7 @@ public final class ApostleBossBarOverlay {
                                   long scrollTicks, int frameV, float spinRadians, float spinScale) {
         renderBar(graphics, x, y, interiorWidth, fillPercent, scrollTicks,
                 frameV == PHASE_TWO_V ? 1.0F : 0.0F, spinRadians, spinScale,
-                (float) 1.0, 0, null);
+                1.0F, 0, null);
     }
 
     private static void renderBar(GuiGraphics graphics, int x, int y, float interiorWidth, float fillPercent,

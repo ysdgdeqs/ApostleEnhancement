@@ -7,20 +7,17 @@ import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
 import com.YSDGDEQS.apostleenhancement.entity.phase.*;
 import com.YSDGDEQS.apostleenhancement.network.AENetwork;
 import com.YSDGDEQS.apostleenhancement.registry.AEEntities;
-import com.mojang.logging.LogUtils;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.config.ModConfig;
 import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import org.slf4j.Logger;
 
 @Mod(ApostleEnhancement.MOD_ID)
 public final class ApostleEnhancement {
     public static final String MOD_ID = "apostleenhancement";
 
-    public static final Logger LOGGER = LogUtils.getLogger();
     public static final String RITUAL_BAR_NAME = "§kShiTu §kShiTuTouXian";
 
     public ApostleEnhancement(final FMLJavaModLoadingContext context) {
@@ -29,7 +26,6 @@ public final class ApostleEnhancement {
         AENetwork.register();
         AEEntities.register(modBus);
         modBus.addListener(this::commonSetup);
-        LOGGER.info("[{}] mod constructed", MOD_ID);
     }
 
     private void commonSetup(final FMLCommonSetupEvent event) {
@@ -43,7 +39,6 @@ public final class ApostleEnhancement {
         PhaseAbilities.register(AEApostlePhase.ATROCIOUS, new PhaseAtrocious());
         PhaseAbilities.register(AEApostlePhase.REBORN, new PhaseReborn());
         PhaseAbilities.register(AEApostlePhase.WINTER, new PhaseWinter());
-        LOGGER.info("[{}] common setup done", MOD_ID);
     }
 
     public static ResourceLocation id(final String path) {

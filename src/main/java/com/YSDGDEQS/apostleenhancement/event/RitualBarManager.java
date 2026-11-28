@@ -1,5 +1,6 @@
 package com.YSDGDEQS.apostleenhancement.event;
 
+import com.Polarice3.Goety.common.entities.ModEntityType;
 import com.Polarice3.Goety.common.entities.util.SummonApostle;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.network.AENetwork;
@@ -37,9 +38,10 @@ public final class RitualBarManager {
         if (!(event.getLevel() instanceof ServerLevel level)) {
             return;
         }
-        if (!(event.getEntity() instanceof SummonApostle summon)) {
+        if (event.getEntity().getType() != ModEntityType.SUMMON_APOSTLE.get()) {
             return;
         }
+        SummonApostle summon = (SummonApostle) event.getEntity();
         if (RITUALS.containsKey(summon.getUUID())) {
             return;
         }
