@@ -2,7 +2,7 @@
 
 package com.YSDGDEQS.apostleenhancement.event;
 
-import com.Polarice3.Goety.common.entities.util.SummonApostle;
+import com.Polarice3.Goety.common.entities.ModEntityType;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
@@ -74,7 +74,7 @@ public final class WeatherController {
                 if (strongest == null || phase.ordinal() > strongest.ordinal()) {
                     strongest = phase;
                 }
-            } else if (entity instanceof SummonApostle) {
+            } else if (entity.getType() == ModEntityType.SUMMON_APOSTLE.get()) {
                 ritual = true;
             }
         }
