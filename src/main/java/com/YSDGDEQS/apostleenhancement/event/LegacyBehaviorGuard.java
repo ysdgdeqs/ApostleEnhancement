@@ -28,7 +28,7 @@ public final class LegacyBehaviorGuard {
         if (!(meteor.getOwner() instanceof AEApostle apostle)) {
             return;
         }
-        if (apostle.getPhase() != AEApostlePhase.ABHORRENT) {
+        if (apostle.getPhase().ordinal() < AEApostlePhase.ABHORRENT.ordinal()) {
             event.setCanceled(true);
         }
     }

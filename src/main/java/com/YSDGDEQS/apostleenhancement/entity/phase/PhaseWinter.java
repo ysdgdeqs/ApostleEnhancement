@@ -56,6 +56,16 @@ public class PhaseWinter implements PhaseAbility {
     }
 
     @Override
+    public void inheritedTick(AEApostle apostle) {
+        if (!(apostle.level() instanceof ServerLevel level)) {
+            return;
+        }
+        if (apostle.tickCount % JUMP_INTERVAL == 0) {
+            suppressJump(level, apostle);
+        }
+    }
+
+    @Override
     public void onExit(AEApostle apostle) {
         clearJumpSuppression(apostle);
     }
@@ -137,7 +147,7 @@ public class PhaseWinter implements PhaseAbility {
                 entity -> entity != apostle
                         && entity.isAlive()
                         && !PhaseSupport.isOwnedBy(entity, apostle)
-                        && PhaseSupport.isImmune(entity));
+                        && !PhaseSupport.isImmune(entity));
         for (LivingEntity entity : nearby) {
             AttributeInstance jump = entity.getAttribute(Attributes.JUMP_STRENGTH);
             if (jump == null) {
@@ -163,7 +173,7 @@ public class PhaseWinter implements PhaseAbility {
         SLOWED.addAll(current);
     }
 
-    private static void clearJumpSuppression(AEApostle apostle) {
+    public static void clearJumpSuppression(AEApostle apostle) {
         if (apostle.level() instanceof ServerLevel level) {
             for (UUID id : new ArrayList<>(SLOWED)) {
                 if (level.getEntity(id) instanceof LivingEntity living) {

@@ -48,7 +48,7 @@ public class PhaseAtrocious implements PhaseAbility {
                 apostle.getBoundingBox().inflate(TAKEOVER_RANGE),
                 mob -> mob.isAlive()
                         && PhaseSupport.ownerOf(mob) == victim
-                        && !AECommonConfig.isTakeoverBanned(mob.getType()));
+                        && AECommonConfig.isTakeoverBanned(mob.getType()));
 
         for (Mob servant : servants) {
             if (servant instanceof IOwned owned) {

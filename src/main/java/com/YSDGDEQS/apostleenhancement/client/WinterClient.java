@@ -8,6 +8,7 @@ import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.util.RandomSource;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -19,9 +20,12 @@ import java.util.List;
 public final class WinterClient {
 
     private static final double RANGE = 64.0D;
-    private static final double SNOW_SPREAD = 24.0D;
-    private static final int SNOW_PER_TICK = 60;
-    private static final double SNOW_SPEED = -0.08D;
+    private static final double SNOW_NEAR_RADIUS = 7.0D;
+    private static final double SNOW_FAR_RADIUS = 20.0D;
+    private static final int SNOW_NEAR_PER_TICK = 90;
+    private static final int SNOW_FAR_PER_TICK = 150;
+    private static final double SNOW_SPEED = -0.05D;
+    private static final double SNOW_DRIFT = 0.02D;
     private static final int FROST_TICKS = 140;
     private static boolean frostApplied;
 
@@ -73,61 +77,64 @@ public final class WinterClient {
     }
 
     private static boolean hasWinterApostleNearby(Minecraft minecraft) {
-        List<AEApostle> apostles = null;
-        if (minecraft.level != null) {
-            if (minecraft.player != null) {
-                apostles = minecraft.level.getEntitiesOfClass(AEApostle.class,
-                        minecraft.player.getBoundingBox().inflate(RANGE),
-                        apostle -> apostle.isAlive() && apostle.getPhase() == AEApostlePhase.WINTER);
-            }
+        if (minecraft.level == null || minecraft.player == null) {
+            return false;
         }
-        if (apostles != null) {
-            return !apostles.isEmpty();
-        }
-        return false;
+        List<AEApostle> apostles = minecraft.level.getEntitiesOfClass(AEApostle.class,
+                minecraft.player.getBoundingBox().inflate(RANGE),
+                apostle -> apostle.isAlive() && apostle.getPhase() == AEApostlePhase.WINTER);
+        return !apostles.isEmpty();
     }
 
     private static void spawnSnow(Minecraft minecraft) {
-        int count = snowCount(minecraft.options.particles().get());
-        double px = 0;
-        if (minecraft.player != null) {
-            px = minecraft.player.getX();
+        if (minecraft.level == null || minecraft.player == null) {
+            return;
         }
-        double py = 0;
-        if (minecraft.player != null) {
-            py = minecraft.player.getY();
-        }
-        double pz = 0;
-        if (minecraft.player != null) {
-            pz = minecraft.player.getZ();
+        ParticleStatus status = minecraft.options.particles().get();
+        RandomSource random = minecraft.level.random;
+
+        double px = minecraft.player.getX();
+        double py = minecraft.player.getY();
+        double pz = minecraft.player.getZ();
+
+        int near = scaled(SNOW_NEAR_PER_TICK, status);
+        for (int i = 0; i < near; i++) {
+            spawnFlake(minecraft, random, px, py, pz, SNOW_NEAR_RADIUS, true);
         }
 
-        for (int i = 0; i < count; i++) {
-            double x = 0;
-            if (minecraft.level != null) {
-                x = px + (minecraft.level.random.nextDouble() * 2.0D - 1.0D) * SNOW_SPREAD;
-            }
-            double y = 0;
-            if (minecraft.level != null) {
-                y = py + 6.0D + minecraft.level.random.nextDouble() * 8.0D;
-            }
-            double z = 0;
-            if (minecraft.level != null) {
-                z = pz + (minecraft.level.random.nextDouble() * 2.0D - 1.0D) * SNOW_SPREAD;
-            }
-
-            if (minecraft.level != null) {
-                minecraft.level.addParticle(ParticleTypes.SNOWFLAKE, x, y, z,
-                        0.0D, SNOW_SPEED, 0.0D);
-            }
+        int far = scaled(SNOW_FAR_PER_TICK, status);
+        for (int i = 0; i < far; i++) {
+            spawnFlake(minecraft, random, px, py, pz, SNOW_FAR_RADIUS, false);
         }
     }
 
-    private static int snowCount(ParticleStatus status) {
+    private static void spawnFlake(Minecraft minecraft, RandomSource random, double px, double py, double pz,
+                                   double radius, boolean near) {
+        if (minecraft.level == null) {
+            return;
+        }
+
+        double angle = random.nextDouble() * Math.PI * 2.0D;
+        double dist = radius * Math.sqrt(random.nextDouble());
+
+        double x = px + Math.cos(angle) * dist;
+        double z = pz + Math.sin(angle) * dist;
+        double y = near
+                ? py + 1.0D + random.nextDouble() * 5.0D
+                : py + 4.0D + random.nextDouble() * 10.0D;
+
+        double dx = (random.nextDouble() - 0.5D) * SNOW_DRIFT;
+        double dz = (random.nextDouble() - 0.5D) * SNOW_DRIFT;
+        double dy = SNOW_SPEED * (0.7D + random.nextDouble() * 0.6D);
+
+        minecraft.level.addParticle(ParticleTypes.SNOWFLAKE, x, y, z, dx, dy, dz);
+    }
+
+    private static int scaled(int base, ParticleStatus status) {
         return switch (status) {
-            case ALL -> SNOW_PER_TICK;
-            case DECREASED -> SNOW_PER_TICK / 2;
-            case MINIMAL -> SNOW_PER_TICK / 6;
+            case ALL -> base;
+            case DECREASED -> base / 2;
+            case MINIMAL -> Math.max(1, base / 6);
         };
     }
 }

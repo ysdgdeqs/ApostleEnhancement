@@ -4,22 +4,39 @@ package com.YSDGDEQS.apostleenhancement.event;
 
 import com.Polarice3.Goety.common.entities.boss.Apostle;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
+import com.YSDGDEQS.apostleenhancement.config.AECommonConfig;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
 import com.YSDGDEQS.apostleenhancement.registry.AEEntities;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.level.Level;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = ApostleEnhancement.MOD_ID)
 public final class EntityReplacer {
 
     private static final String APOLLYON_TAG = "isApollyon";
+    private static final String OWNER_TAG = "Owner";
+    private static final String REVELATION_SERVANT_ID = "revelationfix:apostle_servant";
+    private static final long SWAP_DELAY = 2L;
+
+    private static final Map<UUID, Pending> PENDING = new HashMap<>();
 
     private EntityReplacer() {
     }
@@ -30,36 +47,89 @@ public final class EntityReplacer {
             return;
         }
         Entity entity = event.getEntity();
-        if (!(entity instanceof Apostle apostle) || apostle instanceof AEApostle) {
+        if (!(entity instanceof Apostle) || entity instanceof AEApostle) {
             return;
         }
         if (!(event.getLevel() instanceof ServerLevel server)) {
             return;
         }
-
+        boolean servant = isRevelationServant(entity);
+        if (servant && !AECommonConfig.replaceRevelationServants()) {
+            return;
+        }
+        if (servant) {
+            PENDING.put(entity.getUUID(),
+                    new Pending(server.dimension(), server.getGameTime() + SWAP_DELAY));
+            return;
+        }
         CompoundTag tag = new CompoundTag();
-        apostle.saveWithoutId(tag);
-
+        entity.saveWithoutId(tag);
         if (tag.getBoolean(APOLLYON_TAG)) {
             return;
         }
+        event.setCanceled(true);
+        replace(entity, server, tag, false);
+    }
 
-        EntityType<AEApostle> type = AEEntities.APOSTLE.get();
+    @SubscribeEvent
+    public static void onLevelTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || PENDING.isEmpty()) {
+            return;
+        }
+        if (!(event.level instanceof ServerLevel server)) {
+            return;
+        }
+        long now = server.getGameTime();
+        Iterator<Map.Entry<UUID, Pending>> iterator = PENDING.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<UUID, Pending> entry = iterator.next();
+            Pending pending = entry.getValue();
+            if (!pending.dimension().equals(server.dimension()) || now < pending.dueTick()) {
+                continue;
+            }
+            iterator.remove();
+            Entity entity = server.getEntity(entry.getKey());
+            if (!(entity instanceof Apostle) || entity instanceof AEApostle || entity.isRemoved()) {
+                continue;
+            }
+            CompoundTag tag = new CompoundTag();
+            entity.saveWithoutId(tag);
+            if (tag.getBoolean(APOLLYON_TAG)) {
+                continue;
+            }
+            replace(entity, server, tag, true);
+        }
+    }
+
+    private static void replace(Entity entity, ServerLevel server, CompoundTag tag, boolean servant) {
+        UUID owner = servant && tag.contains(OWNER_TAG)
+                ? NbtUtils.loadUUID(Objects.requireNonNull(tag.get(OWNER_TAG)))
+                : null;
+        EntityType<? extends AEApostle> type = servant
+                ? AEEntities.APOSTLE_SERVANT.get()
+                : AEEntities.APOSTLE.get();
         AEApostle replacement = type.create(server);
         if (replacement == null) {
             return;
         }
-
-        replacement.load(tag);
-
-        Component custom = replacement.getCustomName();
+        replacement.moveTo(entity.getX(), entity.getY(), entity.getZ(),
+                entity.getYRot(), entity.getXRot());
+        replacement.setYHeadRot(entity.getYHeadRot());
+        Component custom = entity.getCustomName();
         replacement.setBaseName(custom == null ? "" : stripTitle(custom.getString()));
         replacement.setPhase(AEApostlePhase.FAMINE);
+        replacement.setTitleNumber(AEApostlePhase.FAMINE.titleId());
         replacement.applyDisplayName();
-
-        event.setCanceled(true);
+        if (replacement instanceof AEApostleServant summon) {
+            summon.setOwnerUUID(owner);
+        }
         server.addFreshEntity(replacement);
-        apostle.discard();
+        replacement.setHealth(replacement.getMaxHealth());
+        entity.discard();
+    }
+
+    private static boolean isRevelationServant(Entity entity) {
+        return EntityType.getKey(entity.getType()).toString().equals(REVELATION_SERVANT_ID);
     }
 
     private static String stripTitle(String fullName) {
@@ -72,5 +142,8 @@ public final class EntityReplacer {
             }
         }
         return name;
+    }
+
+    private record Pending(ResourceKey<Level> dimension, long dueTick) {
     }
 }

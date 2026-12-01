@@ -64,6 +64,13 @@ public class PhaseDark implements PhaseAbility {
         }
     }
 
+    @Override
+    public void inheritedTick(AEApostle apostle) {
+        if (apostle.tickCount % CONVERT_INTERVAL == 0) {
+            convertPiglins(apostle);
+        }
+    }
+
     private static void convertPiglins(AEApostle apostle) {
         if (!(apostle.level() instanceof ServerLevel level)) {
             return;
@@ -94,6 +101,8 @@ public class PhaseDark implements PhaseAbility {
         if (apostle.isInNether()) {
             boolean sword = apostle.getRandom().nextBoolean();
             servant.setItemSlot(EquipmentSlot.MAINHAND, sword ? sword() : bow());
+        } else {
+            servant.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         }
 
         for (EquipmentSlot slot : EquipmentSlot.values()) {

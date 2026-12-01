@@ -12,17 +12,40 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
 
 public class AEFireTornado extends FireTornado {
 
-    public static final float DAMAGE = 16.0F;
+    public static final float DAMAGE = 64.0F;
     private static final float SIZE = 8.0F;
     private static final int BURN_TICKS = 600;
     private static final double TURN_FACTOR = 0.1D;
+    private static final double GRAVITY = 0.03D;
+    private static final double MAX_FALL = 0.6D;
 
     public AEFireTornado(EntityType<? extends AbstractCyclone> type, Level level) {
         super(type, level);
         this.setSize(SIZE);
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide && !this.onGround()) {
+            Vec3 movement = this.getDeltaMovement();
+            double vy = Math.max(movement.y - GRAVITY, -MAX_FALL);
+            this.setDeltaMovement(movement.x, vy, movement.z);
+        }
+    }
+
+    @Override
+    public boolean isPickable() {
+        return false;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return super.canBeCollidedWith();
     }
 
     @Override
@@ -57,7 +80,7 @@ public class AEFireTornado extends FireTornado {
         double length = Math.sqrt(x * x + y * y + z * z);
         if (length > 1.0E-4D) {
             tornado.xPower = x / length * TURN_FACTOR;
-            tornado.yPower = y / length * TURN_FACTOR;
+            tornado.yPower = Math.min(0.0D, y / length * TURN_FACTOR);
             tornado.zPower = z / length * TURN_FACTOR;
         }
 

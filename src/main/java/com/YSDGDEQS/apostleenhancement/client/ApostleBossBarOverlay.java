@@ -60,6 +60,7 @@ public final class ApostleBossBarOverlay {
     private static final int FILL_H = 8;
     private static final int FILL_TEX_W = 364;
     private static final int FILL_TEX_H = 64;
+    private static final int FILL_SCROLL_RANGE = FILL_TEX_W - FILL_W;
     private static final int HURT_TEX_W = 256;
     private static final int HURT_TEX_H = 256;
     private static final int FILL_V = 0;
@@ -79,9 +80,11 @@ public final class ApostleBossBarOverlay {
     private static final int NAME_CENTER_X = FRAME_U + FRAME_CONTENT_W / 4;
     private static final int TITLE_CENTER_X = FRAME_U + FRAME_CONTENT_W * 3 / 4;
     private static final int HALF_TEXT_MAX_W = FRAME_CONTENT_W / 2 - 10;
-    private static final int MAX_TITLE_INDEX = 32;
-    private static final String HIDDEN_NAME = "§kShiTu";
-    private static final String HIDDEN_TITLE = "§kShiTuTouXian";
+    private static final int BAR_HEIGHT_WITH_TEXT = FRAME_H + 13;
+
+    private static final String[] HIDDEN_PARTS = ApostleEnhancement.RITUAL_BAR_NAME.split(" ", 2);
+    private static final String HIDDEN_NAME = HIDDEN_PARTS[0];
+    private static final String HIDDEN_TITLE = HIDDEN_PARTS.length > 1 ? HIDDEN_PARTS[1] : "";
 
     private static final float DROP_DISTANCE = 26.0F;
     private static final float DESCEND_TICKS = 14.0F;
@@ -91,7 +94,8 @@ public final class ApostleBossBarOverlay {
     private static final float TEXT_DELAY = TOTAL_TICKS - 2.0F;
     private static final float SPIN_DELAY = TOTAL_TICKS;
     private static final float FORGET_TICKS = 600.0F;
-    private static final float FILL_SMOOTH_TICKS = 4.0F;
+    private static final float FILL_SMOOTH_TICKS = 14.0F;
+    private static final float FILL_SMOOTH_HEAL_TICKS = 24.0F;
 
     private static final float DEATH_COLLAPSE_FANCY = 200.0F;
     private static final float DEATH_COLLAPSE_PLAIN = 30.0F;
@@ -99,6 +103,7 @@ public final class ApostleBossBarOverlay {
     private static final float HANDOFF_PROGRESS = 0.995F;
     private static final float HANDOFF_TICKS = 40.0F;
     private static final double HANDOFF_RADIUS = 8.0D;
+    private static final long ORIGIN_SAMPLE_INTERVAL = 5L;
 
     private static final Map<UUID, Entrance> ENTRANCES = new HashMap<>();
     private static final Map<UUID, Float> RITUAL_BARS = new HashMap<>();
@@ -107,18 +112,39 @@ public final class ApostleBossBarOverlay {
     private static final Map<UUID, Blend> FRAME_BLENDS = new HashMap<>();
     private static final Map<UUID, Vec3> RITUAL_ORIGINS = new HashMap<>();
     private static final List<Handoff> HANDOFFS = new ArrayList<>();
-
-    private static String cachedFullName = "";
-    private static String cachedName = "";
-    private static String cachedTitle = "";
+    private static final Map<UUID, HitFlash> HIT_FLASH = new HashMap<>();
 
     private static ClientLevel lastLevel;
+
+    private static final class HitFlash {
+        private float health;
+        private float flash;
+        private float seen;
+
+        private HitFlash(float health, float flash, float seen) {
+            this.health = health;
+            this.flash = flash;
+            this.seen = seen;
+        }
+    }
+
+    private static int hitFlash(UUID key, AEApostle apostle, float now) {
+        HitFlash data = HIT_FLASH.computeIfAbsent(key,
+                k -> new HitFlash(apostle.getHealth(), 0.0F, now));
+        if (apostle.getHealth() < data.health - 0.1F) {
+            data.flash = now + 5.0F;
+        }
+        data.health = apostle.getHealth();
+        data.seen = now;
+        return now < data.flash ? 6 : apostle.hurtTime;
+    }
 
     private ApostleBossBarOverlay() {
     }
 
     public static void markRitualBar(UUID barId) {
-        RITUAL_BARS.put(barId, -1.0F);
+        ClientLevel level = Minecraft.getInstance().level;
+        RITUAL_BARS.put(barId, level == null ? 0.0F : level.getGameTime());
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -128,19 +154,10 @@ public final class ApostleBossBarOverlay {
         if (level == null) {
             return;
         }
+        ensureLevel(level);
 
-        if (level != lastLevel) {
-            lastLevel = level;
-            ENTRANCES.clear();
-            RITUAL_BARS.clear();
-            FILL_STATES.clear();
-            EXITS.clear();
-            FRAME_BLENDS.clear();
-            RITUAL_ORIGINS.clear();
-            HANDOFFS.clear();
-            cachedFullName = "";
-            cachedName = "";
-            cachedTitle = "";
+        if (!MainConfig.SpecialBossBar.get()) {
+            return;
         }
 
         UUID barId = event.getBossEvent().getId();
@@ -154,19 +171,28 @@ public final class ApostleBossBarOverlay {
 
         Mob boss = BossBarEvent.BOSS_BARS.get(barId);
         if (boss instanceof AEApostle apostle) {
-            if (!MainConfig.SpecialBossBar.get()) {
-                return;
-            }
             renderApostle(event, minecraft, apostle, now);
             return;
         }
 
         if (isRitualBar(event.getBossEvent())) {
-            if (!MainConfig.SpecialBossBar.get()) {
-                return;
-            }
             renderRitual(event, minecraft, now);
         }
+    }
+
+    private static void ensureLevel(ClientLevel level) {
+        if (level == lastLevel) {
+            return;
+        }
+        lastLevel = level;
+        ENTRANCES.clear();
+        RITUAL_BARS.clear();
+        FILL_STATES.clear();
+        EXITS.clear();
+        FRAME_BLENDS.clear();
+        RITUAL_ORIGINS.clear();
+        HANDOFFS.clear();
+        HIT_FLASH.clear();
     }
 
     private static boolean isGhostBar(UUID barId) {
@@ -185,7 +211,11 @@ public final class ApostleBossBarOverlay {
         }
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
-        if (level == null || EXITS.isEmpty()) {
+        if (level == null) {
+            return;
+        }
+        ensureLevel(level);
+        if (EXITS.isEmpty()) {
             return;
         }
 
@@ -213,7 +243,8 @@ public final class ApostleBossBarOverlay {
                 continue;
             }
             int barY = (int) Mth.lerp(easeInOut(rise), (float) exit.lastY, -(float) FRAME_H);
-            renderBar(graphics, barX, barY, 0.0F, 0.0F, 0L, exit.frameV, 0.0F, 0.0F);
+            renderBar(graphics, barX, barY, 0.0F, 0.0F, 0L,
+                    exit.frameV == PHASE_TWO_V ? 1.0F : 0.0F, 0.0F, SPIN_SCALE, 0.0F, 1.0F, 0, null);
         }
     }
 
@@ -230,18 +261,14 @@ public final class ApostleBossBarOverlay {
     private static void prune(float now) {
         ENTRANCES.entrySet().removeIf(entry -> now - entry.getValue().lastSeen > FORGET_TICKS);
         FILL_STATES.entrySet().removeIf(entry -> now - entry.getValue().time > FORGET_TICKS);
-        EXITS.entrySet().removeIf(entry -> entry.getValue().riseStart < 0.0F
-                && now - entry.getValue().seen > FORGET_TICKS);
-        Iterator<Map.Entry<UUID, Float>> rituals = RITUAL_BARS.entrySet().iterator();
-        while (rituals.hasNext()) {
-            Float seen = rituals.next().getValue();
-            if (seen >= 0.0F && now - seen > FORGET_TICKS) {
-                rituals.remove();
-            }
-        }
+        EXITS.entrySet().removeIf(entry -> entry.getValue().riseStart >= 0.0F
+                ? now - entry.getValue().riseStart > DESCEND_TICKS
+                : now - entry.getValue().seen > FORGET_TICKS);
+        RITUAL_BARS.entrySet().removeIf(entry -> now - entry.getValue() > FORGET_TICKS);
         RITUAL_ORIGINS.keySet().removeIf(id -> !RITUAL_BARS.containsKey(id));
         HANDOFFS.removeIf(handoff -> now - handoff.time > HANDOFF_TICKS);
         FRAME_BLENDS.entrySet().removeIf(entry -> now - entry.getValue().time > FORGET_TICKS);
+        HIT_FLASH.entrySet().removeIf(entry -> now - entry.getValue().seen > FORGET_TICKS);
     }
 
     private static void renderApostle(CustomizeGuiOverlayEvent.BossEventProgress event,
@@ -271,6 +298,9 @@ public final class ApostleBossBarOverlay {
         float t = entrance.skipEntrance ? TOTAL_TICKS : Math.min(rawAge, TOTAL_TICKS);
         boolean settled = entrance.skipEntrance || rawAge >= TOTAL_TICKS;
 
+        if (!settled) {
+            entrance.targetY = event.getY();
+        }
         int targetY = settled ? event.getY() : entrance.targetY;
         float fromY = Math.min(targetY - DROP_DISTANCE, -(float) FRAME_H);
         int y = settled
@@ -280,6 +310,7 @@ public final class ApostleBossBarOverlay {
                 0.0F, (float) WINDOW_W);
         float textFade = clamp01((fadeAge - TEXT_DELAY) / FADE_TICKS);
         float spinFade = clamp01((fadeAge - SPIN_DELAY) / FADE_TICKS);
+        float spinScale = 1.0F;
 
         float spinTicks = rawAge + entrance.spinOffset;
         float frameBlend = frameBlend(apostle, now);
@@ -301,6 +332,7 @@ public final class ApostleBossBarOverlay {
             interiorWidth *= 1.0F - easeInOut(collapse);
             textFade *= 1.0F - collapse;
             spinFade *= 1.0F - collapse;
+            spinScale *= 1.0F - easeInOut(collapse);
 
             exit.lastY = y;
             exit.frameV = frameBlend > 0.5F ? PHASE_TWO_V : 0;
@@ -314,15 +346,20 @@ public final class ApostleBossBarOverlay {
                 : 1.0F;
 
         renderBar(graphics, x, y, interiorWidth, health, (long) spinTicks, frameBlend,
-                spinTicks * SPIN_RADIANS_PER_TICK, SPIN_SCALE * spinFade, normalFraction,
-                apostle.hurtTime, apostle.getRandom());
+                spinTicks * SPIN_RADIANS_PER_TICK, SPIN_SCALE * spinScale, spinFade,
+                normalFraction, hitFlash(key, apostle, now), apostle.getRandom());
 
-        drawApostleText(graphics, font, x, y, apostle.getDisplayName().getString(),
-                (int) (255.0F * textFade));
-
-        if (targetY < minecraft.getWindow().getGuiScaledHeight() / 3) {
-            event.setIncrement(12 + font.lineHeight);
+        String baseName = apostle.getBaseName();
+        if (baseName.isEmpty()) {
+            baseName = apostle.getDisplayName().getString();
         }
+        String title = Component.translatable("title.goety." + apostle.getPhase().titleId()).getString();
+        if (title.equals("title.goety." + apostle.getPhase().titleId())) {
+            title = "";
+        }
+        drawApostleText(graphics, font, x, y, baseName, title, (int) (255.0F * textFade));
+
+        event.setIncrement(BAR_HEIGHT_WITH_TEXT);
     }
 
     private static float frameBlend(AEApostle apostle, float now) {
@@ -368,10 +405,14 @@ public final class ApostleBossBarOverlay {
         return null;
     }
 
-    private static void markHandoff(UUID barId, float now) {
+    private static void markHandoff(Minecraft minecraft, UUID barId, float now) {
         Vec3 origin = RITUAL_ORIGINS.remove(barId);
         if (origin == null) {
-            return;
+            Entity source = findRitualSource(minecraft);
+            if (source == null) {
+                return;
+            }
+            origin = source.position();
         }
         for (Handoff handoff : HANDOFFS) {
             if (handoff.x == origin.x && handoff.y == origin.y && handoff.z == origin.z
@@ -412,12 +453,13 @@ public final class ApostleBossBarOverlay {
         int x = minecraft.getWindow().getGuiScaledWidth() / 2 - FRAME_W / 2;
 
         UUID key = bar.getId();
+        RITUAL_BARS.put(key, now);
         Entrance entrance = ENTRANCES.computeIfAbsent(key, k -> new Entrance(now, event.getY()));
         entrance.lastSeen = now;
 
         if (bar.getProgress() >= HANDOFF_PROGRESS) {
-            markHandoff(key, now);
-        } else if (((long) now) % 10L == 0L) {
+            markHandoff(minecraft, key, now);
+        } else if (((long) now) % ORIGIN_SAMPLE_INTERVAL == 0L) {
             Entity source = findRitualSource(minecraft);
             if (source != null) {
                 RITUAL_ORIGINS.put(key, source.position());
@@ -428,6 +470,9 @@ public final class ApostleBossBarOverlay {
         float t = Math.min(elapsed, TOTAL_TICKS);
         boolean settled = elapsed >= TOTAL_TICKS;
 
+        if (!settled) {
+            entrance.targetY = event.getY();
+        }
         int targetY = settled ? event.getY() : entrance.targetY;
         float fromY = Math.min(targetY - DROP_DISTANCE, -(float) FRAME_H);
         int y = settled
@@ -440,34 +485,20 @@ public final class ApostleBossBarOverlay {
 
         float progress = smoothFill(key, bar.getProgress(), now);
 
-        renderBar(graphics, x, y, interiorWidth, progress, (long) now, 0,
-                now * SPIN_RADIANS_PER_TICK, SPIN_SCALE * spinFade);
+        renderBar(graphics, x, y, interiorWidth, progress, (long) now, 0.0F,
+                now * SPIN_RADIANS_PER_TICK, SPIN_SCALE, spinFade, 1.0F, 0, null);
 
         int alpha = (int) (255.0F * textFade);
         if (alpha >= 8) {
-            int color = (Math.min(alpha, 255) << 24) | TEXT_COLOR;
-            int textY = y + TEXT_Y_OFFSET;
-
-            graphics.drawString(font, HIDDEN_NAME,
-                    x + NAME_CENTER_X - font.width(HIDDEN_NAME) / 2, textY, color, true);
-            graphics.drawString(font, HIDDEN_TITLE,
-                    x + TITLE_CENTER_X - font.width(HIDDEN_TITLE) / 2, textY, color, true);
+            drawApostleText(graphics, font, x, y, HIDDEN_NAME, HIDDEN_TITLE, alpha);
         }
 
-        if (targetY < minecraft.getWindow().getGuiScaledHeight() / 3) {
-            event.setIncrement(12 + font.lineHeight);
-        }
+        event.setIncrement(BAR_HEIGHT_WITH_TEXT);
     }
 
-    private static void renderBar(GuiGraphics graphics, int x, int y, float interiorWidth, float fillPercent,
-                                  long scrollTicks, int frameV, float spinRadians, float spinScale) {
-        renderBar(graphics, x, y, interiorWidth, fillPercent, scrollTicks,
-                frameV == PHASE_TWO_V ? 1.0F : 0.0F, spinRadians, spinScale,
-                1.0F, 0, null);
-    }
-
-    private static void renderBar(GuiGraphics graphics, int x, int y, float interiorWidth, float fillPercent,
-                                  long scrollTicks, float frameBlend, float spinRadians, float spinScale,
+    private static void renderBar(GuiGraphics graphics, int x, int y, float interiorWidth,
+                                  float fillPercent, long scrollTicks, float frameBlend,
+                                  float spinRadians, float spinScale, float spinAlpha,
                                   float normalFraction, int hurtTime, RandomSource random) {
         int centerX = x + FRAME_W / 2;
         int inner = Math.round(Mth.clamp(interiorWidth, 0.0F, (float) WINDOW_W));
@@ -480,31 +511,24 @@ public final class ApostleBossBarOverlay {
 
             int fillWidth = (int) (fillPercent * FILL_W);
             if (fillWidth > 0) {
-                long offset;
-                if (fillPercent <= 0.25F) {
-                    offset = (scrollTicks * 4L) % FILL_TEX_W;
-                } else if (fillPercent <= 0.5F) {
-                    offset = (scrollTicks * 2L) % FILL_TEX_W;
-                } else {
-                    offset = scrollTicks % FILL_TEX_W;
-                }
+                long speed = fillPercent <= 0.25F ? 4L : (fillPercent <= 0.5F ? 2L : 1L);
+                int offset = (int) ((scrollTicks * speed) % FILL_SCROLL_RANGE);
                 graphics.blit(FILL, windowX, y + FILL_INSET_Y,
-                        (int) offset, FILL_V, fillWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
+                        offset, FILL_V, fillWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
 
                 if (hurtTime >= 5 && random != null) {
-                    int shake = random.nextInt(hurtTime);
-                    int crack = random.nextInt(hurtTime);
-                    graphics.blit(HURT, windowX, y + FILL_INSET_Y, shake, crack,
-                            fillWidth, FILL_H, HURT_TEX_W, HURT_TEX_H);
+                    int shake = random.nextInt(3) - 1;
+                    graphics.blit(HURT, windowX + shake, y + FILL_INSET_Y,
+                            0, 0, fillWidth, FILL_H, HURT_TEX_W, HURT_TEX_H);
                 }
 
                 if (normalFraction < 1.0F) {
                     int normalWidth = (int) (Mth.clamp(normalFraction, 0.0F, 1.0F) * fillWidth);
                     graphics.blit(FILL, windowX, y + FILL_INSET_Y,
-                            (int) offset, SMITE_V, fillWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
+                            offset, SMITE_V, fillWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
                     if (normalWidth > 0) {
                         graphics.blit(FILL, windowX, y + FILL_INSET_Y,
-                                (int) offset, FILL_V, normalWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
+                                offset, FILL_V, normalWidth, FILL_H, FILL_TEX_W, FILL_TEX_H);
                     }
                 }
             }
@@ -517,8 +541,9 @@ public final class ApostleBossBarOverlay {
             drawFrameLayer(graphics, left, windowX, y, inner, PHASE_TWO_V, frameBlend);
         }
 
-        if (spinScale > 0.0F) {
-            drawSpin(graphics, x, y, spinRadians, spinScale, frameBlend > 0.5F ? PHASE_TWO_V : 0);
+        if (spinScale > 0.01F && spinAlpha > 0.01F) {
+            drawSpin(graphics, x, y, spinRadians, spinScale, spinAlpha,
+                    frameBlend > 0.5F ? PHASE_TWO_V : 0);
         }
     }
 
@@ -538,9 +563,10 @@ public final class ApostleBossBarOverlay {
     }
 
     private static void drawSpin(GuiGraphics graphics, int barX, int barY,
-                                 float radians, float scale, int v) {
+                                 float radians, float scale, float alpha, int v) {
         float angle = -((radians % Mth.TWO_PI) * Mth.RAD_TO_DEG);
 
+        graphics.setColor(1.0F, 1.0F, 1.0F, Mth.clamp(alpha, 0.0F, 1.0F));
         graphics.pose().pushPose();
         graphics.pose().translate(barX + FRAME_W / 2.0F, barY + FRAME_H / 2.0F, 0.0F);
         graphics.pose().scale(scale, scale, 1.0F);
@@ -548,56 +574,30 @@ public final class ApostleBossBarOverlay {
         graphics.blit(SPIN, -SPIN_TEX_W / 2, -SPIN_TEX_W / 2,
                 0, v, SPIN_TEX_W, SPIN_TEX_W, SPIN_TEX_W, SPIN_TEX_H);
         graphics.pose().popPose();
+        graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     private static void drawApostleText(GuiGraphics graphics, Font font, int barX, int barY,
-                                        String displayName, int alpha) {
+                                        String name, String title, int alpha) {
         if (alpha < 8) {
             return;
         }
-        splitDisplayName(displayName);
 
         int color = (Math.min(alpha, 255) << 24) | TEXT_COLOR;
         int textY = barY + TEXT_Y_OFFSET;
-        boolean hasTitle = !cachedTitle.isEmpty();
+        boolean hasTitle = !title.isEmpty();
 
         int nameCenter = hasTitle ? barX + NAME_CENTER_X : barX + FRAME_U + FRAME_CONTENT_W / 2;
         int nameMaxWidth = hasTitle ? HALF_TEXT_MAX_W : FRAME_CONTENT_W - 20;
-        String trimmedName = trimToWidth(font, cachedName, nameMaxWidth);
+        String trimmedName = trimToWidth(font, name, nameMaxWidth);
         graphics.drawString(font, trimmedName,
                 nameCenter - font.width(trimmedName) / 2, textY, color, true);
 
         if (hasTitle) {
-            String trimmedTitle = trimToWidth(font, cachedTitle, HALF_TEXT_MAX_W);
+            String trimmedTitle = trimToWidth(font, title, HALF_TEXT_MAX_W);
             graphics.drawString(font, trimmedTitle,
                     barX + TITLE_CENTER_X - font.width(trimmedTitle) / 2, textY, color, true);
         }
-    }
-
-    private static void splitDisplayName(String fullName) {
-        if (fullName.equals(cachedFullName)) {
-            return;
-        }
-        cachedFullName = fullName;
-        cachedTitle = findTitleSuffix(fullName);
-        cachedName = cachedTitle.isEmpty()
-                ? fullName
-                : fullName.substring(0, fullName.length() - cachedTitle.length()).trim();
-    }
-
-    private static String findTitleSuffix(String fullName) {
-        String best = "";
-        for (int i = 0; i < MAX_TITLE_INDEX; i++) {
-            String key = "title.goety." + i;
-            String candidate = Component.translatable(key).getString().trim();
-            if (candidate.isEmpty() || candidate.equals(key)) {
-                continue;
-            }
-            if (candidate.length() > best.length() && fullName.endsWith(candidate)) {
-                best = candidate;
-            }
-        }
-        return best;
     }
 
     private static String trimToWidth(Font font, String text, int maxWidth) {
@@ -605,13 +605,23 @@ public final class ApostleBossBarOverlay {
             return text;
         }
         String ellipsis = "...";
-        int width = font.width(ellipsis);
+        int limit = maxWidth - font.width(ellipsis);
+        if (limit <= 0) {
+            return ellipsis;
+        }
         StringBuilder builder = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            if (font.width(builder.toString() + text.charAt(i)) + width > maxWidth) {
+        int width = 0;
+        int index = 0;
+        while (index < text.length()) {
+            int codePoint = text.codePointAt(index);
+            String piece = new String(Character.toChars(codePoint));
+            int pieceWidth = font.width(piece);
+            if (width + pieceWidth > limit) {
                 break;
             }
-            builder.append(text.charAt(i));
+            builder.append(piece);
+            width += pieceWidth;
+            index += Character.charCount(codePoint);
         }
         return builder + ellipsis;
     }
@@ -622,9 +632,14 @@ public final class ApostleBossBarOverlay {
             FILL_STATES.put(key, new FillState(target, now));
             return target;
         }
-        float delta = now - state.time;
+        float dt = now - state.time;
         state.time = now;
-        state.value = Mth.approach(state.value, target, delta / FILL_SMOOTH_TICKS);
+        float speed = target < state.value ? FILL_SMOOTH_TICKS : FILL_SMOOTH_HEAL_TICKS;
+        float k = Mth.clamp(dt / speed, 0.0F, 1.0F);
+        state.value += (target - state.value) * k;
+        if (Math.abs(target - state.value) < 0.001F) {
+            state.value = target;
+        }
         return state.value;
     }
 
@@ -654,7 +669,7 @@ public final class ApostleBossBarOverlay {
 
     private static final class Entrance {
         private final float start;
-        private final int targetY;
+        private int targetY;
         private float lastSeen;
         private boolean resolved;
         private boolean skipEntrance;

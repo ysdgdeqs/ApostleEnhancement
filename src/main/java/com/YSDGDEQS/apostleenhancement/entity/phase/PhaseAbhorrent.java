@@ -80,13 +80,38 @@ public class PhaseAbhorrent implements PhaseAbility {
     }
 
     @Override
+    public void inheritedTick(AEApostle apostle) {
+        if (!(apostle.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        int tick = apostle.tickCount;
+        if (tick % RECHECK_INTERVAL == 0) {
+            applyScaling(apostle, countHaters(level, apostle));
+        }
+        if (tick % METEOR_INTERVAL == 0) {
+            tryMeteor(apostle, level);
+        }
+        if (tick % TRAP_INTERVAL == 0) {
+            tryLightningTrap(apostle, level);
+        }
+    }
+
+    @Override
     public void onEnter(AEApostle apostle) {
-        applyScaling(apostle, 0);
+        applyScaling(apostle, countHatersNow(apostle));
     }
 
     @Override
     public void onExit(AEApostle apostle) {
         applyScaling(apostle, 0);
+    }
+
+    private static int countHatersNow(AEApostle apostle) {
+        if (apostle.level() instanceof ServerLevel level) {
+            return countHaters(level, apostle);
+        }
+        return 0;
     }
 
     private static int countHaters(ServerLevel level, AEApostle apostle) {

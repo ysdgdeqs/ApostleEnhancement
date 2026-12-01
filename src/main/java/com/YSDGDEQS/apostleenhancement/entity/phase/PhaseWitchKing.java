@@ -32,4 +32,9 @@ public class PhaseWitchKing implements PhaseAbility {
         cloud.addEffect(new MobEffectInstance(effect, CLOUD_EFFECT_TICKS, 0));
         level.addFreshEntity(cloud);
     }
+
+    @Override
+    public boolean inheritsArrowHit() {
+        return true;
+    }
 }

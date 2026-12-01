@@ -9,11 +9,18 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.projectile.ProjectileUtil;
 import net.minecraft.world.item.BowItem;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
 
 public class AEBowGoal extends Goal {
 
+    private static final int DRAW_TICKS = 10;
+    private static final double RATE_AT_BLACK_ANGEL = 2.0D;
+    private static final double RATE_PER_PHASE = 0.2D;
+    private static final double KEEP_MIN_SQR = 7.0D * 7.0D;
+    private static final double RETREAT_DISTANCE = 7.0D;
+    private static final double RETREAT_SPEED = 1.2D;
     private final AEApostle mob;
     private final float attackRadiusSqr;
     private int attackTime = -1;
@@ -30,7 +37,7 @@ public class AEBowGoal extends Goal {
 
     @Override
     public boolean canUse() {
-        return this.mob.getTarget() != null
+        return this.mob.hasLiveTarget()
                 && !this.mob.isCasting()
                 && !this.mob.isSettingUpSecond()
                 && !this.mob.isTransitioning()
@@ -86,35 +93,29 @@ public class AEBowGoal extends Goal {
 
         boolean canMove = !this.mob.aboutToShoot();
 
-        if (distanceSqr <= (double) this.attackRadiusSqr && this.seeTime >= 20) {
-            this.mob.getNavigation().stop();
-            ++this.strafingTime;
-        } else {
-            if (canMove) {
+        if (canMove) {
+            if (distanceSqr > (double) this.attackRadiusSqr) {
                 this.mob.getNavigation().moveTo(target, 1.0D);
+                this.strafingTime = -1;
+            } else if (distanceSqr < KEEP_MIN_SQR) {
+                this.retreatFrom(target);
+                this.strafingTime = -1;
+            } else {
+                this.mob.getNavigation().stop();
+                ++this.strafingTime;
             }
-            this.strafingTime = -1;
         }
 
         if (this.strafingTime >= 20) {
             if (this.mob.getRandom().nextFloat() < 0.3F) {
                 this.strafingClockwise = !this.strafingClockwise;
             }
-            if (this.mob.getRandom().nextFloat() < 0.3F) {
-                this.strafingBackwards = !this.strafingBackwards;
-            }
             this.strafingTime = 0;
         }
 
         if (this.strafingTime > -1) {
-            if (distanceSqr > (double) (this.attackRadiusSqr * 0.75F)) {
-                this.strafingBackwards = false;
-            } else if (distanceSqr < (double) (this.attackRadiusSqr * 0.25F)) {
-                this.strafingBackwards = true;
-            }
             if (canMove) {
-                this.mob.getMoveControl().strafe(this.strafingBackwards ? -0.5F : 0.5F,
-                        this.strafingClockwise ? 0.5F : -0.5F);
+                this.mob.getMoveControl().strafe(0.0F, this.strafingClockwise ? 0.5F : -0.5F);
             }
             this.mob.lookAt(target, 30.0F, 30.0F);
         } else {
@@ -130,7 +131,7 @@ public class AEBowGoal extends Goal {
                     this.mob.getNavigation().stop();
                     this.mob.getMoveControl().strafe(0.0F, 0.0F);
                 }
-                if (usingTicks >= 20) {
+                if (usingTicks >= DRAW_TICKS) {
                     this.mob.stopUsingItem();
                     this.mob.performRangedAttack(target, BowItem.getPowerForTime(usingTicks));
                     this.attackTime = this.fireInterval();
@@ -143,6 +144,15 @@ public class AEBowGoal extends Goal {
         }
     }
 
+    private void retreatFrom(LivingEntity target) {
+        Vec3 away = this.mob.position().subtract(target.position());
+        if (away.lengthSqr() < 1.0E-4D) {
+            away = new Vec3(1.0D, 0.0D, 0.0D);
+        }
+        Vec3 dest = this.mob.position().add(away.normalize().scale(RETREAT_DISTANCE));
+        this.mob.getNavigation().moveTo(dest.x, dest.y, dest.z, RETREAT_SPEED);
+    }
+
     private int fireInterval() {
         Difficulty difficulty = this.mob.level().getDifficulty();
         int interval = difficulty != Difficulty.HARD ? 20 : 10;
@@ -151,8 +161,11 @@ public class AEBowGoal extends Goal {
         } else if (this.mob.isInNether()) {
             interval = 5;
         }
-        if (this.mob.getPhase() == AEApostlePhase.BLACK_ANGEL) {
-            interval = Math.max(1, interval / 2);
+        int phase = this.mob.getPhase().ordinal();
+        if (phase >= AEApostlePhase.BLACK_ANGEL.ordinal()) {
+            double rate = RATE_AT_BLACK_ANGEL
+                    + RATE_PER_PHASE * (phase - AEApostlePhase.BLACK_ANGEL.ordinal());
+            interval = Math.max(1, (int) Math.round(interval / rate));
         }
         return interval;
     }

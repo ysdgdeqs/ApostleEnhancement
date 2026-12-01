@@ -22,14 +22,17 @@ public class PhaseReborn implements PhaseAbility {
 
     private static final double BASE_BONUS = 1.0D;
     private static final double DECAY_STEP = 0.1D;
-    private static final double MIN_BONUS = 0.0D;
+    private static final int BONUS_STEPS = 10;
+    private static final int NEGATIVE_STEPS = 9;
+    private static final double FINAL_BONUS = -0.99D;
+    private static final double MIN_MULTIPLIER = 0.01D;
 
     private static final int CHECK_INTERVAL = 20;
     private static final double MONOLITH_RANGE = 32.0D;
 
     @Override
     public void onEnter(AEApostle apostle) {
-        applyBonus(apostle, bonusOf(apostle));
+        applyMultiplier(apostle, multiplierOf(apostle));
         apostle.setHealth(apostle.getMaxHealth() * 0.5F);
     }
 
@@ -54,19 +57,27 @@ public class PhaseReborn implements PhaseAbility {
         }
     }
 
-    private static double bonusOf(AEApostle apostle) {
+    private static double multiplierOf(AEApostle apostle) {
         CompoundTag tag = apostle.getPersistentData();
         int decay = tag.getInt(DECAY_KEY);
-        return Math.max(MIN_BONUS, BASE_BONUS - DECAY_STEP * decay);
+        double bonus;
+        if (decay <= BONUS_STEPS) {
+            bonus = BASE_BONUS - DECAY_STEP * decay;
+        } else if (decay <= BONUS_STEPS + NEGATIVE_STEPS) {
+            bonus = -DECAY_STEP * (decay - BONUS_STEPS);
+        } else {
+            bonus = FINAL_BONUS;
+        }
+        return Math.max(MIN_MULTIPLIER, 1.0D + bonus);
     }
 
-    private static void applyBonus(AEApostle apostle, double amount) {
+    private static void applyMultiplier(AEApostle apostle, double multiplier) {
         AttributeInstance health = apostle.getAttribute(Attributes.MAX_HEALTH);
         if (health == null) {
             return;
         }
         health.removeModifier(HEALTH_UUID);
-        health.addPermanentModifier(new AttributeModifier(HEALTH_UUID, MODIFIER_NAME, amount,
+        health.addPermanentModifier(new AttributeModifier(HEALTH_UUID, MODIFIER_NAME, multiplier - 1.0D,
                 AttributeModifier.Operation.MULTIPLY_TOTAL));
     }
 

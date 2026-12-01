@@ -16,7 +16,14 @@ public interface PhaseAbility {
     default void onTick(AEApostle apostle) {
     }
 
+    default void inheritedTick(AEApostle apostle) {
+    }
+
     default void onArrowHit(AEApostle apostle, LivingEntity target) {
+    }
+
+    default boolean inheritsArrowHit() {
+        return false;
     }
 
     default void onKill(AEApostle apostle, LivingEntity victim) {

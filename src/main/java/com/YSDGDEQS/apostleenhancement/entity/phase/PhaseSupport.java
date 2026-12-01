@@ -4,6 +4,7 @@ package com.YSDGDEQS.apostleenhancement.entity.phase;
 
 import com.Polarice3.Goety.api.entities.IOwned;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -34,11 +35,18 @@ public final class PhaseSupport {
                 MobEffectInstance.INFINITE_DURATION, 1, false, true, true));
     }
 
-    public static boolean isOwnedBy(LivingEntity candidate, AEApostle apostle) {
-        if (candidate instanceof IOwned owned && owned.getTrueOwner() == apostle) {
+    public static boolean isOwnedBy(LivingEntity candidate, LivingEntity owner) {
+        if (candidate == owner) {
             return true;
         }
-        return candidate instanceof OwnableEntity ownable && ownable.getOwner() == apostle;
+        if (candidate instanceof IOwned owned && owned.getTrueOwner() == owner) {
+            return true;
+        }
+        return candidate instanceof OwnableEntity ownable && ownable.getOwner() == owner;
+    }
+
+    public static boolean isOwnedBy(LivingEntity candidate, AEApostle apostle) {
+        return isOwnedBy(candidate, (LivingEntity) apostle);
     }
 
     public static boolean hasOwner(LivingEntity entity) {
@@ -50,6 +58,20 @@ public final class PhaseSupport {
 
     public static boolean isImmune(Entity entity) {
         return !(entity instanceof Player player) || (!player.isCreative() && !player.isSpectator());
+    }
+
+    public static boolean spares(AEApostle apostle, Entity target) {
+        if (!(target instanceof LivingEntity living)) {
+            return true;
+        }
+        if (isOwnedBy(living, (LivingEntity) apostle)) {
+            return true;
+        }
+        if (apostle instanceof AEApostleServant servant) {
+            LivingEntity owner = servant.getOwner();
+            return owner != null && isOwnedBy(living, owner);
+        }
+        return false;
     }
 
     public static void resetAggro(Mob mob) {
@@ -86,7 +108,7 @@ public final class PhaseSupport {
     public static void aura(AEApostle apostle, double half, MobEffect effect, int duration, int amplifier) {
         for (LivingEntity target : apostle.level().getEntitiesOfClass(LivingEntity.class,
                 apostle.getBoundingBox().inflate(half),
-                e -> e != apostle && e.isAlive() && !isOwnedBy(e, apostle) && isImmune(e))) {
+                e -> e.isAlive() && !spares(apostle, e) && isImmune(e))) {
             target.addEffect(new MobEffectInstance(effect, duration, amplifier, false, true, true));
         }
     }

@@ -4,8 +4,10 @@ package com.YSDGDEQS.apostleenhancement.event;
 
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
 import com.YSDGDEQS.apostleenhancement.entity.ApostleArrows;
 import com.YSDGDEQS.apostleenhancement.entity.phase.PhaseAbilities;
+import com.YSDGDEQS.apostleenhancement.entity.phase.PhaseAbility;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.phys.EntityHitResult;
@@ -51,6 +53,18 @@ public final class ApostleArrowHooks {
         }
         LivingEntity target = event.getEntity();
         ApostleArrows.afterImpact(apostle, target);
-        PhaseAbilities.of(apostle.getPhase()).onArrowHit(apostle, target);
+
+        AEApostlePhase current = apostle.getPhase();
+        PhaseAbilities.of(current).onArrowHit(apostle, target);
+
+        for (AEApostlePhase phase : AEApostlePhase.values()) {
+            if (phase.ordinal() >= current.ordinal()) {
+                break;
+            }
+            PhaseAbility ability = PhaseAbilities.of(phase);
+            if (ability.inheritsArrowHit()) {
+                ability.onArrowHit(apostle, target);
+            }
+        }
     }
 }

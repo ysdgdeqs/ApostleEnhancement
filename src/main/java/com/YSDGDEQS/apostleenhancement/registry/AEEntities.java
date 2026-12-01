@@ -5,6 +5,7 @@ package com.YSDGDEQS.apostleenhancement.registry;
 import com.Polarice3.Goety.common.entities.boss.Apostle;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
 import com.YSDGDEQS.apostleenhancement.entity.AEFireTornado;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -26,6 +27,13 @@ public final class AEEntities {
                             .clientTrackingRange(10)
                             .build(ApostleEnhancement.id("apostle").toString()));
 
+    public static final RegistryObject<EntityType<AEApostleServant>> APOSTLE_SERVANT =
+            ENTITY_TYPES.register("apostle_servant",
+                    () -> EntityType.Builder.of(AEApostleServant::new, MobCategory.MONSTER)
+                            .sized(0.7F, 2.2F)
+                            .clientTrackingRange(10)
+                            .build(ApostleEnhancement.id("apostle_servant").toString()));
+
     public static final RegistryObject<EntityType<AEFireTornado>> FIRE_TORNADO =
             ENTITY_TYPES.register("fire_tornado",
                     () -> EntityType.Builder.of(AEFireTornado::new, MobCategory.MISC)
@@ -43,5 +51,6 @@ public final class AEEntities {
 
     private static void attributes(EntityAttributeCreationEvent event) {
         event.put(APOSTLE.get(), Apostle.setCustomAttributes().build());
+        event.put(APOSTLE_SERVANT.get(), Apostle.setCustomAttributes().build());
     }
 }

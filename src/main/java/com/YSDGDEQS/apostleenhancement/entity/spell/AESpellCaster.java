@@ -24,6 +24,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.MobSpawnType;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.WitherSkull;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -42,14 +44,17 @@ public final class AESpellCaster {
     private static final int ICE_LIFE = 300;
     private static final int ICE_FROZEN_TICKS = 300;
     private static final float ICE_AREA_RADIUS = 4.0F;
-    private static final float ICE_AREA_DAMAGE = 6.0F;
-    private static final float ICE_EXTRA_DAMAGE = 4.0F;
+    private static final float ICE_AREA_DAMAGE = 16.0F;
+    private static final float ICE_EXTRA_DAMAGE = 8.0F;
     private static final double FROST_RADIUS = 4.0D;
-    private static final float FROST_DAMAGE = 17.0F;
+    private static final float FROST_DAMAGE = 50.0F;
     private static final int MAGMA_CUBE_LIFE = 1200;
-    private static final double SKULL_POWER_SCALE = 2.2D;
-    private static final double SKULL_LAUNCH_SPEED = 0.8D;
+    private static final double SKULL_POWER_SCALE = 4.0D;
+    private static final double SKULL_LAUNCH_SPEED = 1.05D;
     private static final Map<UUID, Boolean> MAGMA_BOMBS = new HashMap<>();
+    private static final UUID MONOLITH_HEALTH_UUID = UUID.fromString("6d1f2c48-9b0e-4d6a-9a37-26f0d5c4a1b3");
+    private static final double MONOLITH_HEALTH_BASE = 0.30D;
+    private static final double MONOLITH_HEALTH_PER_PHASE = 0.15D;
 
     private AESpellCaster() {
     }
@@ -83,7 +88,7 @@ public final class AESpellCaster {
         }
 
         int count = 2 + apostle.getRandom().nextInt(3);
-        if (apostle.getPhase() == AEApostlePhase.GLORIOUS) {
+        if (apostle.getPhase().ordinal() >= AEApostlePhase.GLORIOUS.ordinal()) {
             count *= 2;
         }
 
@@ -99,6 +104,7 @@ public final class AESpellCaster {
             monolith.setPos(x, pos.getY(), z);
             monolith.setTrueOwner(apostle);
             finalizeSummon(level, monolith);
+            applyMonolithHealth(apostle, monolith);
             level.addFreshEntity(monolith);
         }
     }
@@ -113,8 +119,8 @@ public final class AESpellCaster {
         double dz = target.getZ() - apostle.getZ();
 
         HellBlast blast = new HellBlast(apostle, dx, dy, dz, level);
-        blast.setDamage(17.0F);
-        blast.setRadius(2.0F);
+        blast.setDamage(30.0F);
+        blast.setRadius(5.0F);
         blast.setPos(blast.getX(), apostle.getY(0.5D), blast.getZ());
         level.addFreshEntity(blast);
         level.levelEvent(null, 1016, apostle.blockPosition(), 0);
@@ -161,6 +167,29 @@ public final class AESpellCaster {
             Hellfire fire = new Hellfire(level, Vec3.atBottomCenterOf(pos), apostle);
             level.addFreshEntity(fire);
         }
+    }
+
+    private static void applyMonolithHealth(AEApostle apostle, ObsidianMonolith monolith) {
+        double bonus = monolithHealthBonus(apostle);
+        if (bonus <= 0.0D) {
+            return;
+        }
+        var attribute = monolith.getAttribute(Attributes.MAX_HEALTH);
+        if (attribute == null) {
+            return;
+        }
+        attribute.addPermanentModifier(new AttributeModifier(MONOLITH_HEALTH_UUID,
+                "Apostle monolith health", bonus, AttributeModifier.Operation.MULTIPLY_BASE));
+        monolith.setHealth(monolith.getMaxHealth());
+    }
+
+    private static double monolithHealthBonus(AEApostle apostle) {
+        int phase = apostle.getPhase().ordinal();
+        int start = AEApostlePhase.TERRIBLE.ordinal();
+        if (phase < start) {
+            return 0.0D;
+        }
+        return MONOLITH_HEALTH_BASE + MONOLITH_HEALTH_PER_PHASE * (phase - start);
     }
 
     private static BlockPos findGround(ServerLevel level, BlockPos pos) {
@@ -360,11 +389,11 @@ public final class AESpellCaster {
 
         LivingEntity owner = bomb.getOwner() instanceof LivingEntity living ? living : null;
         if (main) {
-            explodeAt(level, owner, pos, 4.0D, 17.0F);
+            explodeAt(level, owner, pos, 4.0D, 30.0F);
             spawnMagmaCubes(level, owner, pos);
             launchSmallBombs(level, owner, pos);
         } else {
-            explodeAt(level, owner, pos, 2.5D, 5.0F);
+            explodeAt(level, owner, pos, 2.5D, 10.0F);
         }
     }
 
@@ -438,7 +467,7 @@ public final class AESpellCaster {
             skull.yPower *= SKULL_POWER_SCALE;
             skull.zPower *= SKULL_POWER_SCALE;
             skull.setPos(origin.x + i * 0.6D, origin.y, origin.z);
-            skull.setDeltaMovement(aim.scale(SKULL_LAUNCH_SPEED).add(i * 0.05D, 0.0D, i * 0.05D));
+            skull.setDeltaMovement(aim.scale(SKULL_LAUNCH_SPEED));
             level.addFreshEntity(skull);
         }
     }

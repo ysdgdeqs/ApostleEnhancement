@@ -6,6 +6,7 @@ import com.Polarice3.Goety.common.entities.ModEntityType;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -70,6 +71,9 @@ public final class WeatherController {
 
         for (Entity entity : level.getAllEntities()) {
             if (entity instanceof AEApostle apostle) {
+                if (apostle instanceof AEApostleServant) {
+                    continue;
+                }
                 AEApostlePhase phase = apostle.getPhase();
                 if (strongest == null || phase.ordinal() > strongest.ordinal()) {
                     strongest = phase;

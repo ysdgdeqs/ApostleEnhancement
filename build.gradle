@@ -59,6 +59,7 @@ repositories {
 dependencies {
     minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
     implementation fg.deobf("local:goety:${goety_version}")
+    compileOnly fg.deobf("local:Jade:11.13.3")
 }
 tasks.named('processResources', ProcessResources).configure {
     var replaceProperties = [

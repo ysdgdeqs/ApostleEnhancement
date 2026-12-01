@@ -9,6 +9,7 @@ import com.Polarice3.Goety.utils.ModDamageSource;
 import com.YSDGDEQS.apostleenhancement.compat.AEConfig;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEFireTornado;
+import com.YSDGDEQS.apostleenhancement.event.BurnHexGuard;
 import com.YSDGDEQS.apostleenhancement.registry.AEEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
@@ -83,7 +84,12 @@ public class PhasePyre implements PhaseAbility {
 
         int tick = apostle.tickCount;
         if (tick % AURA_INTERVAL == 0) {
-            PhaseSupport.aura(apostle, AURA_HALF, GoetyEffects.BURN_HEX.get(), HEX_TICKS, 0);
+            BurnHexGuard.begin();
+            try {
+                PhaseSupport.aura(apostle, AURA_HALF, GoetyEffects.BURN_HEX.get(), HEX_TICKS, 0);
+            } finally {
+                BurnHexGuard.end();
+            }
         }
         if (tick % SELF_INTERVAL == 0) {
             PhaseSupport.selfEffect(apostle, new MobEffectInstance(GoetyEffects.FIERY_AURA.get(), SELF_TICKS, 0, false, false, false));
@@ -130,6 +136,11 @@ public class PhasePyre implements PhaseAbility {
         level.addFreshEntity(trap);
     }
 
+    @Override
+    public boolean inheritsArrowHit() {
+        return true;
+    }
+
     private static void scheduleTornado(AEApostle apostle) {
         LivingEntity target = apostle.getTarget();
         if (target == null) {
@@ -169,11 +180,17 @@ public class PhasePyre implements PhaseAbility {
         tornado.setOwner(pending.owner);
         tornado.setTarget(pending.owner.getTarget());
         tornado.setTotalLife(TORNADO_LIFE);
-        if (pending.owner.getTarget() != null) {
-            LivingEntity target = pending.owner.getTarget();
-            tornado.xPower = (target.getX() - pending.pos.x) * 0.1D;
-            tornado.yPower = (target.getY(0.5D) - pending.pos.y) * 0.1D;
-            tornado.zPower = (target.getZ() - pending.pos.z) * 0.1D;
+        LivingEntity target = pending.owner.getTarget();
+        if (target != null) {
+            double dx = target.getX() - pending.pos.x;
+            double dy = target.getY(0.5D) - pending.pos.y;
+            double dz = target.getZ() - pending.pos.z;
+            double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (length > 1.0E-4D) {
+                tornado.xPower = dx / length * 0.1D;
+                tornado.yPower = Math.min(0.0D, dy / length * 0.1D);
+                tornado.zPower = dz / length * 0.1D;
+            }
         }
         pending.level.addFreshEntity(tornado);
     }
@@ -227,5 +244,18 @@ public class PhasePyre implements PhaseAbility {
     }
 
     private record PendingTornado(ServerLevel level, AEApostle owner, Vec3 pos, long readyAt) {
+    }
+
+    @Override
+    public void onExit(AEApostle apostle) {
+        if (!(apostle.level() instanceof ServerLevel server)) {
+            return;
+        }
+        List<LivingEntity> targets = server.getEntitiesOfClass(LivingEntity.class,
+                apostle.getBoundingBox().inflate(40.0D),
+                entity -> entity.hasEffect(GoetyEffects.BURN_HEX.get()));
+        for (LivingEntity target : targets) {
+            target.removeEffect(GoetyEffects.BURN_HEX.get());
+        }
     }
 }

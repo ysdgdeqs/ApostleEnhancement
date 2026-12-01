@@ -6,6 +6,7 @@ import com.Polarice3.Goety.client.render.ApostleRenderer;
 import com.Polarice3.Goety.client.render.FireTornadoRenderer;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
 import com.YSDGDEQS.apostleenhancement.entity.AEFireTornado;
 import com.YSDGDEQS.apostleenhancement.registry.AEEntities;
 import net.minecraft.client.renderer.entity.EntityRenderer;
@@ -25,12 +26,18 @@ public final class AEApostleRenderers {
     @SubscribeEvent
     public static void onRegisterRenderers(EntityRenderersEvent.RegisterRenderers event) {
         event.registerEntityRenderer(AEEntities.APOSTLE.get(), AEApostleRenderers::createApostle);
+        event.registerEntityRenderer(AEEntities.APOSTLE_SERVANT.get(), AEApostleRenderers::createServant);
         event.registerEntityRenderer(AEEntities.FIRE_TORNADO.get(), AEApostleRenderers::createTornado);
     }
 
     @SuppressWarnings("unchecked")
     private static EntityRenderer<AEApostle> createApostle(EntityRendererProvider.Context context) {
         return (EntityRenderer<AEApostle>) (EntityRenderer<?>) new ApostleRenderer(context);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static EntityRenderer<AEApostleServant> createServant(EntityRendererProvider.Context context) {
+        return (EntityRenderer<AEApostleServant>) (EntityRenderer<?>) new ApostleRenderer(context);
     }
 
     @SuppressWarnings("unchecked")
