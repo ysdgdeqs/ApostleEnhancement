@@ -15,6 +15,7 @@ import com.Polarice3.Goety.utils.MobUtil;
 import com.Polarice3.Goety.utils.ModDamageSource;
 import com.Polarice3.Goety.utils.ServerParticleUtil;
 import com.YSDGDEQS.apostleenhancement.client.ApostleMusicGate;
+import com.YSDGDEQS.apostleenhancement.combat.TrueDamage;
 import com.YSDGDEQS.apostleenhancement.compat.AEConfig;
 import com.YSDGDEQS.apostleenhancement.entity.goal.AEBowGoal;
 import com.YSDGDEQS.apostleenhancement.entity.goal.AECastGoal;
@@ -28,6 +29,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -38,6 +41,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.*;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
@@ -57,7 +61,10 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.Nullable;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 public class AEApostle extends Apostle {
 
@@ -98,17 +105,23 @@ public class AEApostle extends Apostle {
     private static final double CANDIDATE_RADIUS = 64.0D;
     private static final int RETRY_INTERVAL = 10;
     private static final double BOW_SLOWDOWN_UNDO = 5.0D;
-
+    private boolean arrowRainCasting;
+    private boolean corruptionCasting;
     private int lostSightTicks;
     private int lastTargetId = -1;
     private int regenTimer;
+    private LivingEntity transitionTarget;
+    private final Map<UUID, TrueDamage.Entry> trueDamageEntries = new HashMap<>();
+    private static final String TAG_TRUE_DAMAGE = "AETrueDamage";
+    public Map<UUID, TrueDamage.Entry> trueDamageEntries() {
+        return this.trueDamageEntries;
+    }
 
     private final AESpellPool spellPool = new AESpellPool();
 
     public AESpellPool spellPool() {
         return this.spellPool;
     }
-
 
     private void refreshTargetSight() {
         if (this.level().isClientSide || !this.isAlive() || this.isTransitioning()) {
@@ -367,11 +380,9 @@ public class AEApostle extends Apostle {
                             this.getX(), this.getY() + 0.5D, this.getZ(), dx, dy, dz);
                 }
             }
-            return;
-        }
-
-        if (this.isDeadOrDying()) {
-            this.setTarget(null);
+            if (this.tickCount % 10 == 0 && !this.isCasting()) {
+                AECorruptedBeam.purge(this);
+            }
             return;
         }
 
@@ -394,6 +405,10 @@ public class AEApostle extends Apostle {
             }
         }
 
+        if (this.tickCount % 10 == 0 && !this.isCasting()) {
+            AECorruptedBeam.purge(this);
+        }
+
         if (this.getBaseName().isEmpty()) {
             this.setBaseName(this.randomName());
         }
@@ -401,6 +416,9 @@ public class AEApostle extends Apostle {
         this.ensureBowEnchantments();
 
         ApostleAura.tick(this);
+        if (this.tickCount % 20 == 0) {
+            TrueDamage.prune(this);
+        }
 
         this.spellPool.tick();
 
@@ -426,7 +444,6 @@ public class AEApostle extends Apostle {
             PhaseAbilities.of(phase).onEnter(this);
         }
         PhaseAbilities.of(phase).onTick(this);
-        PhaseAbilities.of(phase).onTick(this);
         MonolithRelocator.tick(this);
 
         for (AEApostlePhase inherited : AEApostlePhase.values()) {
@@ -434,6 +451,14 @@ public class AEApostle extends Apostle {
                 PhaseAbilities.of(inherited).inheritedTick(this);
             }
         }
+    }
+
+    @Override
+    public CultistArmPose getArmPose() {
+        if (this.isTransitioning() || this.isCasting()) {
+            return CultistArmPose.SPELL_AND_WEAPON;
+        }
+        return super.getArmPose();
     }
 
     @Override
@@ -490,18 +515,9 @@ public class AEApostle extends Apostle {
         return this.isTransitioning() || super.isImmobile();
     }
 
-    @Override
-    public CultistArmPose getArmPose() {
-        if (this.isTransitioning()) {
-            return CultistArmPose.SPELL_AND_WEAPON;
-        }
-        return super.getArmPose();
-    }
-
     private void tickTransition() {
         this.getNavigation().stop();
         this.setDeltaMovement(0.0D, this.getDeltaMovement().y, 0.0D);
-        this.setTarget(null);
         this.setInvulnerable(true);
 
         this.antiRegen = 0;
@@ -583,6 +599,12 @@ public class AEApostle extends Apostle {
         this.setTransition(false);
         this.setInvulnerable(false);
 
+        LivingEntity kept = this.transitionTarget;
+        this.transitionTarget = null;
+        if (kept != null && kept.isAlive() && !kept.isRemoved()) {
+            this.setTarget(kept);
+        }
+
         AEApostlePhase phase = this.getPhase();
         if (phase.isLast()) {
             return;
@@ -656,13 +678,30 @@ public class AEApostle extends Apostle {
         this.level().addFreshEntity(arrow);
     }
 
+    public void faceTarget(LivingEntity target) {
+        double dx = target.getX() - this.getX();
+        double dz = target.getZ() - this.getZ();
+        double dy = target.getEyeY() - this.getEyeY();
+        float yaw = (float) (Mth.atan2(dz, dx) * (180.0D / Math.PI)) - 90.0F;
+        float pitch = (float) (-(Mth.atan2(dy, Math.sqrt(dx * dx + dz * dz)) * (180.0D / Math.PI)));
+
+        this.setYRot(yaw);
+        this.setXRot(pitch);
+        this.yRotO = yaw;
+        this.xRotO = pitch;
+        this.yBodyRot = yaw;
+        this.yBodyRotO = yaw;
+        this.setYHeadRot(yaw);
+        this.yHeadRotO = yaw;
+    }
+
     @Override
     public boolean hurt(DamageSource source, float amount) {
         if (this.isTransitioning()) {
             return false;
         }
-        if (this.getPhase() != AEApostlePhase.REBORN) {
-            this.moddedInvul = 0;
+        if (this.isInNether() && this.obsidianInvul > 0) {
+            return false;
         }
         if (this.getPhase() == AEApostlePhase.PYRE
                 && source.getEntity() == null
@@ -680,23 +719,44 @@ public class AEApostle extends Apostle {
                 }
             }
         }
-        AbstractObsidianMonolith monolith = this.findMonolith();
-        if (monolith != null) {
-            float reduced = amount * MONOLITH_ABSORB_RATIO;
-            monolith.invulnerableTime = 0;
-            if (monolith.hurt(source, reduced * MONOLITH_SELF_REDUCTION)) {
-                this.reactToAbsorbedHit(source);
-                return false;
+
+        boolean lethal = false;
+        if (this.getPhase() != AEApostlePhase.REBORN) {
+            float floor = Math.max(0.0F, this.getHealth() - 1.0F);
+            if (amount > floor) {
+                amount = floor;
+                lethal = true;
             }
-            amount = reduced;
         }
+
+        if (!this.isInNether()) {
+            AbstractObsidianMonolith monolith = this.findMonolith();
+            if (monolith != null) {
+                float reduced = amount * MONOLITH_ABSORB_RATIO;
+                monolith.invulnerableTime = 0;
+                if (monolith.hurt(source, reduced * MONOLITH_SELF_REDUCTION)) {
+                    this.reactToAbsorbedHit(source);
+                    if (lethal) {
+                        this.beginTransition();
+                    }
+                    return false;
+                }
+                amount = reduced;
+            }
+        }
+
         int savedObsidianInvul = this.obsidianInvul;
         this.obsidianInvul = 0;
+        boolean damaged;
         try {
-            return super.hurt(source, amount);
+            damaged = super.hurt(source, amount);
         } finally {
             this.obsidianInvul = savedObsidianInvul;
         }
+        if (lethal && (damaged || this.getHealth() <= 1.0F)) {
+            this.beginTransition();
+        }
+        return damaged;
     }
 
     private void reactToAbsorbedHit(DamageSource source) {
@@ -721,8 +781,26 @@ public class AEApostle extends Apostle {
         return monoliths.isEmpty() ? null : monoliths.get(this.getRandom().nextInt(monoliths.size()));
     }
 
+    public void setArrowRainCasting(boolean casting) {
+        this.arrowRainCasting = casting;
+    }
+
+    public void setCorruptionCasting(boolean casting) {
+        this.corruptionCasting = casting;
+    }
+
     @Override
     public void travel(@NotNull Vec3 input) {
+        boolean exempt = this.corruptionCasting
+                || (this.arrowRainCasting
+                && this.getPhase().ordinal() >= AEApostlePhase.BLACK_ANGEL.ordinal());
+        if (!this.level().isClientSide && this.isCasting() && exempt) {
+            AttributeInstance speed = this.getAttribute(Attributes.MOVEMENT_SPEED);
+            if (speed != null) {
+                speed.removeModifier(Apostle.SPEED_MODIFIER_CASTING);
+            }
+        }
+
         if (this.getPhase().ordinal() >= AEApostlePhase.BLACK_ANGEL.ordinal()
                 && this.isUsingItem()
                 && this.getUseItem().getItem() instanceof BowItem) {
@@ -795,6 +873,7 @@ public class AEApostle extends Apostle {
     private void beginTransition() {
         this.setHealth(Math.max(1.0F, this.getMaxHealth() * 0.02F));
         this.stopUsingItem();
+        this.transitionTarget = this.getTarget();
         this.setTarget(null);
         this.getNavigation().stop();
         this.antiRegen = 0;
@@ -817,6 +896,15 @@ public class AEApostle extends Apostle {
         tag.putInt(TAG_PHASE, this.getPhase().index());
         tag.putString(TAG_BASE_NAME, this.getBaseName());
         this.spellPool.save(tag);
+        ListTag trueDamageList = new ListTag();
+        for (Map.Entry<UUID, TrueDamage.Entry> entry : this.trueDamageEntries.entrySet()) {
+            CompoundTag record = new CompoundTag();
+            record.putUUID("Target", entry.getKey());
+            record.putInt("Stacks", entry.getValue().stacks);
+            record.putFloat("Healed", entry.getValue().healed);
+            trueDamageList.add(record);
+        }
+        tag.put(TAG_TRUE_DAMAGE, trueDamageList);
     }
 
     @Override
@@ -829,6 +917,19 @@ public class AEApostle extends Apostle {
             this.setBaseName(tag.getString(TAG_BASE_NAME));
         }
         this.spellPool.load(tag);
+        this.trueDamageEntries.clear();
+        ListTag trueDamageList = tag.getList(TAG_TRUE_DAMAGE, Tag.TAG_COMPOUND);
+        for (int i = 0; i < trueDamageList.size(); i++) {
+            CompoundTag record = trueDamageList.getCompound(i);
+            if (!record.hasUUID("Target")) {
+                continue;
+            }
+            TrueDamage.Entry entry = new TrueDamage.Entry();
+            entry.stacks = record.getInt("Stacks");
+            entry.healed = record.getFloat("Healed");
+            entry.lastSeenTick = this.tickCount;
+            this.trueDamageEntries.put(record.getUUID("Target"), entry);
+        }
         this.setInvulnerable(false);
     }
 }

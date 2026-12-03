@@ -3,12 +3,16 @@
 package com.YSDGDEQS.apostleenhancement.entity.phase;
 
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
+import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
 import com.YSDGDEQS.apostleenhancement.entity.ApostleArrows;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.LivingEntity;
+
+import java.util.ArrayList;
+import java.util.List;
 
 public class PhaseWitchKing implements PhaseAbility {
 
@@ -36,5 +40,37 @@ public class PhaseWitchKing implements PhaseAbility {
     @Override
     public boolean inheritsArrowHit() {
         return true;
+    }
+
+    public static void trySteal(AEApostle apostle, LivingEntity target) {
+        if (apostle.level().isClientSide() || target == apostle || !target.isAlive()) {
+            return;
+        }
+        if (apostle.isTransitioning()) {
+            return;
+        }
+        if (apostle.getPhase().ordinal() < AEApostlePhase.WITCH_KING.ordinal()) {
+            return;
+        }
+
+        List<MobEffectInstance> beneficial = new ArrayList<>();
+        for (MobEffectInstance instance : target.getActiveEffects()) {
+            if (instance.getEffect().isBeneficial()) {
+                beneficial.add(instance);
+            }
+        }
+        if (beneficial.isEmpty()) {
+            return;
+        }
+
+        MobEffectInstance stolen = beneficial.get(apostle.getRandom().nextInt(beneficial.size()));
+        target.removeEffect(stolen.getEffect());
+        apostle.addEffect(new MobEffectInstance(
+                stolen.getEffect(),
+                stolen.getDuration(),
+                stolen.getAmplifier(),
+                stolen.isAmbient(),
+                stolen.isVisible(),
+                stolen.showIcon()));
     }
 }

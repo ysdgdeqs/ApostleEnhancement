@@ -10,14 +10,16 @@ import com.Polarice3.Goety.common.entities.hostile.servants.Inferno;
 import com.Polarice3.Goety.common.entities.hostile.servants.Malghast;
 import com.Polarice3.Goety.common.entities.hostile.servants.ObsidianMonolith;
 import com.Polarice3.Goety.common.entities.neutral.BurningHoglin;
-import com.Polarice3.Goety.common.entities.projectiles.HellBlast;
-import com.Polarice3.Goety.common.entities.projectiles.Hellfire;
-import com.Polarice3.Goety.common.entities.projectiles.IceBouquet;
-import com.Polarice3.Goety.common.entities.projectiles.Lavaball;
+import com.Polarice3.Goety.common.entities.projectiles.*;
+import com.Polarice3.Goety.init.ModSounds;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostlePhase;
+import com.YSDGDEQS.apostleenhancement.entity.AECorruptedBeam;
+import com.YSDGDEQS.apostleenhancement.entity.ApostleArrows;
 import com.YSDGDEQS.apostleenhancement.entity.phase.PhaseSupport;
+import com.YSDGDEQS.apostleenhancement.registry.AEEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
@@ -29,6 +31,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.projectile.WitherSkull;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -55,6 +58,11 @@ public final class AESpellCaster {
     private static final UUID MONOLITH_HEALTH_UUID = UUID.fromString("6d1f2c48-9b0e-4d6a-9a37-26f0d5c4a1b3");
     private static final double MONOLITH_HEALTH_BASE = 0.30D;
     private static final double MONOLITH_HEALTH_PER_PHASE = 0.15D;
+    private static final int RAIN_MAX_HEIGHT = 15;
+    private static final double RAIN_SPREAD = 4.0D;
+    private static final float RAIN_VELOCITY = 1.0F;
+    private static final int RAIN_GREEN = 0x3BE07A;
+    private static final float RAIN_DAMAGE = 60.0F;
 
     private AESpellCaster() {
     }
@@ -324,6 +332,7 @@ public final class AESpellCaster {
                 target.getX() - from.x, target.getY(0.5D) - from.y, target.getZ() - from.z);
         bomb.setPos(from.x, from.y, from.z);
         bomb.setExplosionPower(1);
+        bomb.setDangerous(false);
         MAGMA_BOMBS.put(bomb.getUUID(), true);
         level.addFreshEntity(bomb);
     }
@@ -446,6 +455,7 @@ public final class AESpellCaster {
             Lavaball small = new Lavaball(level, owner, dx, 0.25D, dz);
             small.setPos(pos.x, pos.y + 0.4D, pos.z);
             small.setExplosionPower(1);
+            small.setDangerous(false);
             MAGMA_BOMBS.put(small.getUUID(), false);
             level.addFreshEntity(small);
         }
@@ -470,5 +480,81 @@ public final class AESpellCaster {
             skull.setDeltaMovement(aim.scale(SKULL_LAUNCH_SPEED));
             level.addFreshEntity(skull);
         }
+    }
+
+    public static void castArrowRain(AEApostle apostle, LivingEntity target) {
+        if (!(apostle.level() instanceof ServerLevel level)) {
+            return;
+        }
+
+        Vec3 aim = target.position();
+        BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos(aim.x, aim.y + 1.5D, aim.z);
+        int climbed = 0;
+        while (cursor.getY() < level.getMaxBuildHeight() && level.isEmptyBlock(cursor) && climbed < RAIN_MAX_HEIGHT) {
+            cursor.move(0, 1, 0);
+            climbed++;
+        }
+        Vec3 center = cursor.getCenter();
+
+        Vec3 spawn = center.add(
+                level.random.nextFloat() * RAIN_SPREAD * 2.0D - RAIN_SPREAD,
+                level.random.nextFloat() * 4.0D - 2.0D,
+                level.random.nextFloat() * RAIN_SPREAD * 2.0D - RAIN_SPREAD);
+
+        int tries = 0;
+        while (tries < 6 && !level.isEmptyBlock(BlockPos.containing(spawn))
+                && level.getFluidState(BlockPos.containing(spawn)).isEmpty()) {
+            tries++;
+            spawn = center.add(
+                    level.random.nextFloat() * RAIN_SPREAD * 2.0D - RAIN_SPREAD,
+                    level.random.nextFloat() * 4.0D - 2.0D,
+                    level.random.nextFloat() * RAIN_SPREAD * 2.0D - RAIN_SPREAD);
+        }
+        if (!level.isEmptyBlock(BlockPos.containing(spawn)) && level.getFluidState(BlockPos.containing(spawn)).isEmpty()) {
+            spawn = center;
+        }
+
+        level.sendParticles(new DustParticleOptions(AESpellType.rgb(RAIN_GREEN), 1.0F),
+                spawn.x, spawn.y, spawn.z, 1, 0.2D, 0.2D, 0.2D, 0.01D);
+
+        RainArrow arrow = new RainArrow(level, apostle);
+        arrow.setPos(spawn.x, spawn.y, spawn.z);
+
+        Vec3 dir = aim.subtract(spawn);
+        float randomness = 20.0F + level.random.nextFloat() * 10.0F;
+        if (level.random.nextFloat() < 0.25F) {
+            randomness = level.random.nextFloat();
+        }
+        arrow.shoot(dir.x, dir.y, dir.z, RAIN_VELOCITY + 1.5F * level.random.nextFloat(), randomness);
+
+        ApostleArrows.applyEffectsTo(apostle, arrow);
+        arrow.setBaseDamage(RAIN_DAMAGE);
+
+        level.addFreshEntity(arrow);
+    }
+
+    public static AECorruptedBeam castCorruptionBeam(AEApostle apostle, LivingEntity target) {
+        if (!(apostle.level() instanceof ServerLevel level)) {
+            return null;
+        }
+        if (target == null || !target.isAlive()) {
+            return null;
+        }
+
+        apostle.faceTarget(target);
+
+        AECorruptedBeam beam = new AECorruptedBeam(AEEntities.CORRUPTED_BEAM.get(), level);
+        beam.setOwner(apostle);
+        beam.setPos(apostle.getX(), apostle.getEyeY() - 0.2D, apostle.getZ());
+        beam.setYRot(apostle.getYRot());
+        beam.setXRot(apostle.getXRot());
+        beam.setTargetId(target.getId());
+        level.addFreshEntity(beam);
+
+        Vec3 eye = apostle.getEyePosition();
+        level.sendParticles(new DustParticleOptions(new Vector3f(1.0F, 1.0F, 1.0F), 1.5F),
+                eye.x, eye.y, eye.z, 24, 0.4D, 0.4D, 0.4D, 0.05D);
+        apostle.playSound(ModSounds.CORRUPT_BEAM_START.get(), 2.0F, 1.0F);
+        return beam;
     }
 }

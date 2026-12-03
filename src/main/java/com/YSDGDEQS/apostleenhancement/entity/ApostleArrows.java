@@ -12,6 +12,7 @@ import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -32,7 +33,11 @@ public final class ApostleArrows {
         arrow.setEffectsFromItem(stack);
         arrow.setEnchantmentEffectsFromEntity(apostle, power);
         arrow.setCritArrow(rollsCrit(apostle));
+        applyEffectsTo(apostle, arrow);
+        return arrow;
+    }
 
+    public static void applyEffectsTo(AEApostle apostle, Arrow arrow) {
         boolean nether = apostle.isInNether();
 
         for (AEApostlePhase phase : inheritedPhases(apostle.getPhase())) {
@@ -62,7 +67,6 @@ public final class ApostleArrows {
             default -> {
             }
         }
-        return arrow;
     }
 
     public static double prepareImpact(AEApostle apostle, LivingEntity target) {
@@ -201,7 +205,7 @@ public final class ApostleArrows {
         target.addEffect(new MobEffectInstance(effect, 600, 0));
     }
 
-    private static void add(DeathArrow arrow, MobEffect effect, int ticks, int amplifier) {
+    private static void add(Arrow arrow, MobEffect effect, int ticks, int amplifier) {
         arrow.addEffect(new MobEffectInstance(effect, ticks, amplifier));
     }
 

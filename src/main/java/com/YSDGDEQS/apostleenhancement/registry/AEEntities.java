@@ -6,6 +6,7 @@ import com.Polarice3.Goety.common.entities.boss.Apostle;
 import com.YSDGDEQS.apostleenhancement.ApostleEnhancement;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostle;
 import com.YSDGDEQS.apostleenhancement.entity.AEApostleServant;
+import com.YSDGDEQS.apostleenhancement.entity.AECorruptedBeam;
 import com.YSDGDEQS.apostleenhancement.entity.AEFireTornado;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.MobCategory;
@@ -40,6 +41,14 @@ public final class AEEntities {
                             .sized(2.0F, 2.0F)
                             .clientTrackingRange(10)
                             .build(ApostleEnhancement.id("fire_tornado").toString()));
+
+    public static final RegistryObject<EntityType<AECorruptedBeam>> CORRUPTED_BEAM =
+            ENTITY_TYPES.register("corrupted_beam",
+                    () -> EntityType.Builder.of(AECorruptedBeam::new, MobCategory.MISC)
+                            .sized(0.5F, 0.5F)
+                            .clientTrackingRange(16)
+                            .updateInterval(1)
+                            .build(ApostleEnhancement.id("corrupted_beam").toString()));
 
     private AEEntities() {
     }

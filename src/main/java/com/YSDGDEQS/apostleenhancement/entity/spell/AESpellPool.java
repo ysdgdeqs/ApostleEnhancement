@@ -56,7 +56,7 @@ public final class AESpellPool {
             return false;
         }
         for (AESpellType type : AESpellType.values()) {
-            if (type.isAllowed() && this.cooldowns[type.ordinal()] <= 0.0F && type.weightOf(apostle) > 0) {
+            if (this.cooldowns[type.ordinal()] <= 0.0F && type.canCast(apostle) && type.weightOf(apostle) > 0) {
                 return true;
             }
         }
@@ -73,7 +73,7 @@ public final class AESpellPool {
         int ties = 0;
 
         for (AESpellType type : AESpellType.values()) {
-            if (!type.isAllowed() || this.cooldowns[type.ordinal()] > 0.0F) {
+            if (this.cooldowns[type.ordinal()] > 0.0F || !type.canCast(apostle)) {
                 continue;
             }
             int weight = type.weightOf(apostle);
@@ -107,13 +107,12 @@ public final class AESpellPool {
         if (tag.contains(TAG_GLOBAL)) {
             this.globalCooldown = tag.getFloat(TAG_GLOBAL);
         }
-        if (!tag.contains(TAG_COOLDOWNS)) {
-            return;
-        }
-        CompoundTag data = tag.getCompound(TAG_COOLDOWNS);
+        CompoundTag data = tag.contains(TAG_COOLDOWNS) ? tag.getCompound(TAG_COOLDOWNS) : new CompoundTag();
         for (AESpellType type : AESpellType.values()) {
             if (data.contains(type.name())) {
                 this.cooldowns[type.ordinal()] = data.getFloat(type.name());
+            } else {
+                this.cooldowns[type.ordinal()] = type.initialCooldownSeconds();
             }
         }
     }

@@ -45,7 +45,21 @@ public final class ApostleBossBarOverlay {
     private static final ResourceLocation HURT =
             ResourceLocation.fromNamespaceAndPath("goety", "textures/gui/boss_bar_hurt.png");
     private static final ResourceLocation SPIN = ApostleEnhancement.id("textures/gui/boss_bar_spin.png");
+    private static final ResourceLocation OBSIDIAN =
+            ApostleEnhancement.id("textures/gui/crying_obsidian_bar.png");
 
+    private static final int OBSIDIAN_TEX_W = 200;
+    private static final int OBSIDIAN_TEX_H = 32;
+    private static final int OBSIDIAN_FRAME_H = 16;
+    private static final int OBSIDIAN_PHASE_TWO_V = 16;
+    private static final float OBSIDIAN_ALPHA = 0.5F;
+    private static final float OBSIDIAN_LINK_TICKS = 10.0F;
+    private static final float ORBIT_RADIUS_X = 6.0F;
+    private static final float ORBIT_RADIUS_Y = 9.0F;
+    private static final float ORBIT_TILT = 0.21F;
+    private static final float ORBIT_RAD_PER_TICK = 0.055F;
+    private static final float OBSIDIAN_ENTER_TICKS = 6.0F;
+    private static final float OBSIDIAN_EXIT_TICKS = 6.0F;
     private static final int FRAME_W = 200;
     private static final int FRAME_H = 16;
     private static final int FRAME_TEX_W = 200;
@@ -54,7 +68,6 @@ public final class ApostleBossBarOverlay {
     private static final int FRAME_CONTENT_W = 186;
     private static final int BORDER_W = 2;
     private static final int WINDOW_W = FRAME_CONTENT_W - BORDER_W * 2;
-
     private static final int FILL_INSET_Y = 4;
     private static final int FILL_W = 182;
     private static final int FILL_H = 8;
@@ -65,27 +78,22 @@ public final class ApostleBossBarOverlay {
     private static final int HURT_TEX_H = 256;
     private static final int FILL_V = 0;
     private static final int SMITE_V = 16;
-
     private static final int PHASE_TWO_V = 16;
     private static final float FRAME_BLEND_TICKS = 15.0F;
-
     private static final int SPIN_TEX_W = 16;
     private static final int SPIN_TEX_H = 32;
     private static final float SPIN_SCALE = 1.5F;
     private static final float SPIN_RADIANS_PER_TICK = 0.01F;
     private static final float SPIN_DECEL_TICKS = 40.0F;
-
     private static final int TEXT_COLOR = 0xFFFFFF;
     private static final int TEXT_Y_OFFSET = -9;
     private static final int NAME_CENTER_X = FRAME_U + FRAME_CONTENT_W / 4;
     private static final int TITLE_CENTER_X = FRAME_U + FRAME_CONTENT_W * 3 / 4;
     private static final int HALF_TEXT_MAX_W = FRAME_CONTENT_W / 2 - 10;
     private static final int BAR_HEIGHT_WITH_TEXT = FRAME_H + 13;
-
     private static final String[] HIDDEN_PARTS = ApostleEnhancement.RITUAL_BAR_NAME.split(" ", 2);
     private static final String HIDDEN_NAME = HIDDEN_PARTS[0];
     private static final String HIDDEN_TITLE = HIDDEN_PARTS.length > 1 ? HIDDEN_PARTS[1] : "";
-
     private static final float DROP_DISTANCE = 26.0F;
     private static final float DESCEND_TICKS = 14.0F;
     private static final float UNFOLD_TICKS = 10.0F;
@@ -96,15 +104,12 @@ public final class ApostleBossBarOverlay {
     private static final float FORGET_TICKS = 600.0F;
     private static final float FILL_SMOOTH_TICKS = 14.0F;
     private static final float FILL_SMOOTH_HEAL_TICKS = 24.0F;
-
     private static final float DEATH_COLLAPSE_FANCY = 200.0F;
     private static final float DEATH_COLLAPSE_PLAIN = 30.0F;
-
     private static final float HANDOFF_PROGRESS = 0.995F;
     private static final float HANDOFF_TICKS = 40.0F;
     private static final double HANDOFF_RADIUS = 8.0D;
     private static final long ORIGIN_SAMPLE_INTERVAL = 5L;
-
     private static final Map<UUID, Entrance> ENTRANCES = new HashMap<>();
     private static final Map<UUID, Float> RITUAL_BARS = new HashMap<>();
     private static final Map<UUID, FillState> FILL_STATES = new HashMap<>();
@@ -113,7 +118,9 @@ public final class ApostleBossBarOverlay {
     private static final Map<UUID, Vec3> RITUAL_ORIGINS = new HashMap<>();
     private static final List<Handoff> HANDOFFS = new ArrayList<>();
     private static final Map<UUID, HitFlash> HIT_FLASH = new HashMap<>();
-
+    private static final Map<UUID, Float> OBSIDIAN_ENTER = new HashMap<>();
+    private static final Map<UUID, Float> OBSIDIAN_EXIT = new HashMap<>();
+    private static final Map<UUID, Boolean> OBSIDIAN_LINKED = new HashMap<>();
     private static ClientLevel lastLevel;
 
     private static final class HitFlash {
@@ -193,6 +200,9 @@ public final class ApostleBossBarOverlay {
         RITUAL_ORIGINS.clear();
         HANDOFFS.clear();
         HIT_FLASH.clear();
+        OBSIDIAN_ENTER.clear();
+        OBSIDIAN_EXIT.clear();
+        OBSIDIAN_LINKED.clear();
     }
 
     private static boolean isGhostBar(UUID barId) {
@@ -244,7 +254,8 @@ public final class ApostleBossBarOverlay {
             }
             int barY = (int) Mth.lerp(easeInOut(rise), (float) exit.lastY, -(float) FRAME_H);
             renderBar(graphics, barX, barY, 0.0F, 0.0F, 0L,
-                    exit.frameV == PHASE_TWO_V ? 1.0F : 0.0F, 0.0F, SPIN_SCALE, 0.0F, 1.0F, 0, null);
+                    exit.frameV == PHASE_TWO_V ? 1.0F : 0.0F, 0.0F, SPIN_SCALE, 0.0F, 1.0F, 0, null,
+                    0.0F, 0.0F, 0.0F);
         }
     }
 
@@ -344,10 +355,38 @@ public final class ApostleBossBarOverlay {
                 ? Mth.clamp(1.0F - (float) apostle.getAntiRegen()
                 / Math.max(1, apostle.getAntiRegenTotal()), 0.0F, 1.0F)
                 : 1.0F;
+        boolean obsidianLinked = apostle.obsidianInvul > 0;
+        float obsidianAlpha = 0.0F;
+        float obsidianAppear = 0.0F;
+
+        if (obsidianLinked) {
+            OBSIDIAN_EXIT.remove(key);
+            OBSIDIAN_LINKED.put(key, Boolean.TRUE);
+            Float since = OBSIDIAN_ENTER.computeIfAbsent(key, k -> now);
+            obsidianAppear = clamp01((now - since) / OBSIDIAN_ENTER_TICKS);
+            obsidianAlpha = spinFade;
+        } else {
+            OBSIDIAN_ENTER.remove(key);
+            Float exitStart = OBSIDIAN_EXIT.get(key);
+            if (exitStart == null && OBSIDIAN_LINKED.remove(key) != null) {
+                exitStart = now;
+                OBSIDIAN_EXIT.put(key, exitStart);
+            }
+            if (exitStart != null) {
+                float exitT = clamp01((now - exitStart) / OBSIDIAN_EXIT_TICKS);
+                if (exitT >= 1.0F) {
+                    OBSIDIAN_EXIT.remove(key);
+                } else {
+                    obsidianAppear = 1.0F - exitT;
+                    obsidianAlpha = (1.0F - exitT) * spinFade;
+                }
+            }
+        }
 
         renderBar(graphics, x, y, interiorWidth, health, (long) spinTicks, frameBlend,
                 spinTicks * SPIN_RADIANS_PER_TICK, SPIN_SCALE * spinScale, spinFade,
-                normalFraction, hitFlash(key, apostle, now), apostle.getRandom());
+                normalFraction, hitFlash(key, apostle, now), apostle.getRandom(),
+                obsidianAlpha, obsidianAppear, now);
 
         String baseName = apostle.getBaseName();
         if (baseName.isEmpty()) {
@@ -486,7 +525,8 @@ public final class ApostleBossBarOverlay {
         float progress = smoothFill(key, bar.getProgress(), now);
 
         renderBar(graphics, x, y, interiorWidth, progress, (long) now, 0.0F,
-                now * SPIN_RADIANS_PER_TICK, SPIN_SCALE, spinFade, 1.0F, 0, null);
+                now * SPIN_RADIANS_PER_TICK, SPIN_SCALE, spinFade, 1.0F, 0, null,
+                0.0F, 0.0F, 0.0F);
 
         int alpha = (int) (255.0F * textFade);
         if (alpha >= 8) {
@@ -499,12 +539,15 @@ public final class ApostleBossBarOverlay {
     private static void renderBar(GuiGraphics graphics, int x, int y, float interiorWidth,
                                   float fillPercent, long scrollTicks, float frameBlend,
                                   float spinRadians, float spinScale, float spinAlpha,
-                                  float normalFraction, int hurtTime, RandomSource random) {
+                                  float normalFraction, int hurtTime, RandomSource random,
+                                  float obsidianAlpha, float obsidianAppear, float orbitTicks) {
         int centerX = x + FRAME_W / 2;
         int inner = Math.round(Mth.clamp(interiorWidth, 0.0F, (float) WINDOW_W));
         int total = BORDER_W * 2 + inner;
         int left = centerX - total / 2;
         int windowX = left + BORDER_W;
+
+        drawObsidianOrbit(graphics, x, y, orbitTicks, obsidianAlpha, obsidianAppear, frameBlend, false);
 
         if (inner > 0) {
             graphics.enableScissor(windowX, y, windowX + inner, y + FRAME_H);
@@ -541,6 +584,8 @@ public final class ApostleBossBarOverlay {
             drawFrameLayer(graphics, left, windowX, y, inner, PHASE_TWO_V, frameBlend);
         }
 
+        drawObsidianOrbit(graphics, x, y, orbitTicks, obsidianAlpha, obsidianAppear, frameBlend, true);
+
         if (spinScale > 0.01F && spinAlpha > 0.01F) {
             drawSpin(graphics, x, y, spinRadians, spinScale, spinAlpha,
                     frameBlend > 0.5F ? PHASE_TWO_V : 0);
@@ -560,6 +605,67 @@ public final class ApostleBossBarOverlay {
                 BORDER_W, FRAME_H, FRAME_TEX_W, FRAME_TEX_H);
 
         graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    private static void drawObsidianOrbit(GuiGraphics graphics, int barX, int barY,
+                                          float orbitTicks, float alpha, float appear,
+                                          float frameBlend, boolean front) {
+        if (alpha <= 0.01F) {
+            return;
+        }
+
+        float blend = Mth.clamp(frameBlend, 0.0F, 1.0F);
+        if (blend <= 0.001F) {
+            blend = 0.0F;
+        } else if (blend >= 0.999F) {
+            blend = 1.0F;
+        }
+
+        float t = Mth.clamp(appear, 0.0F, 1.0F);
+        float spread = 1.0F - (1.0F - t) * (1.0F - t);
+
+        float baseAlpha = OBSIDIAN_ALPHA * Mth.clamp(alpha, 0.0F, 1.0F);
+        float cosTilt = Mth.cos(ORBIT_TILT);
+        float sinTilt = Mth.sin(ORBIT_TILT);
+        float centerX = barX + FRAME_W / 2.0F;
+        float centerY = barY + FRAME_H / 2.0F;
+        int drawX = (int) (centerX - OBSIDIAN_TEX_W / 2.0F);
+        int drawY = (int) (centerY - OBSIDIAN_FRAME_H / 2.0F);
+
+        for (int i = 0; i < 2; i++) {
+            double angle = orbitTicks * ORBIT_RAD_PER_TICK + i * Math.PI;
+            boolean isFront = Math.sin(angle) >= 0.0D;
+            if (isFront != front) {
+                continue;
+            }
+
+            double ellipseX = Math.cos(angle) * ORBIT_RADIUS_X;
+            double ellipseY = Math.sin(angle) * ORBIT_RADIUS_Y;
+            float offsetX = (float) (ellipseX * cosTilt - ellipseY * sinTilt) * spread;
+            float offsetY = (float) (ellipseX * sinTilt + ellipseY * cosTilt) * spread;
+
+            graphics.pose().pushPose();
+            graphics.pose().translate(offsetX, offsetY, 0.0F);
+
+            if (blend < 1.0F) {
+                graphics.setColor(1.0F, 1.0F, 1.0F, baseAlpha * (1.0F - blend));
+                blitObsidian(graphics, drawX, drawY, 0);
+            }
+            if (blend > 0.0F) {
+                graphics.setColor(1.0F, 1.0F, 1.0F, baseAlpha * blend);
+                blitObsidian(graphics, drawX, drawY, OBSIDIAN_PHASE_TWO_V);
+            }
+
+            graphics.pose().popPose();
+        }
+
+        graphics.setColor(1.0F, 1.0F, 1.0F, 1.0F);
+    }
+
+    private static void blitObsidian(GuiGraphics graphics, int x, int y, int v) {
+        graphics.blit(OBSIDIAN, x, y, 0, v,
+                OBSIDIAN_TEX_W, OBSIDIAN_FRAME_H,
+                OBSIDIAN_TEX_W, OBSIDIAN_TEX_H);
     }
 
     private static void drawSpin(GuiGraphics graphics, int barX, int barY,
