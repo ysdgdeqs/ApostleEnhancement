@@ -1,0 +1,7 @@
+{
+  "name": "使徒的施法机制",
+  "description": "知己知彼，百战不殆",
+  "icon": "minecraft:knowledge_book",
+  "parent": "goety:apostle/reworked",
+  "sortnum": 4
+}

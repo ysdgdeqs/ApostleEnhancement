@@ -1,0 +1,7 @@
+{
+  "name": "使徒被重置或删除的特性",
+  "description": "主动蜕去的糟粕",
+  "icon": "minecraft:barrier",
+  "parent": "goety:apostle",
+  "sortnum": 1
+}

@@ -208,6 +208,9 @@ public class AECastGoal extends Goal {
                 AESpellCaster.castArrowRain(this.mob, target);
             }
         } else if (this.spell == AESpellType.CORRUPTION) {
+            if (this.beam != null && this.beam.getTargetId() != target.getId()) {
+                this.beam.setTargetId(target.getId());
+            }
             this.damageCorruptionBeam(target);
             if (!this.mob.hasLineOfSight(target)) {
                 this.durationLeft = 0;
@@ -251,15 +254,17 @@ public class AECastGoal extends Goal {
         if (this.spell == AESpellType.ARROW_RAIN) {
             this.durationLeft = this.spell.durationTicks();
             this.mob.setArrowRainCasting(true);
+            this.mob.playSound(ModSounds.APOSTLE_CAST_SPELL.get(), 1.0F, 1.0F);
         } else if (this.spell == AESpellType.CORRUPTION) {
             this.mob.faceTarget(target);
             this.beam = AESpellCaster.castCorruptionBeam(this.mob, target);
             this.durationLeft = this.spell.durationTicks();
             this.mob.setCorruptionCasting(true);
+            this.mob.playSound(ModSounds.CORRUPT_BEAM_START.get(), 1.2F, 1.0F);
         } else {
             AESpellCaster.cast(this.mob, this.spell, target);
+            this.mob.playSound(ModSounds.APOSTLE_CAST_SPELL.get(), 1.0F, 1.0F);
         }
-        this.mob.playSound(ModSounds.APOSTLE_CAST_SPELL.get(), 1.0F, 1.0F);
     }
 
     private void discardBeam() {

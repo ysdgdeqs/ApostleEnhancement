@@ -1,0 +1,43 @@
+{
+  "name": "杂项",
+  "icon": "minecraft:book",
+  "category": "goety:apostle/misc",
+  "pages": [
+    {
+      "type": "patchouli:spotlight",
+      "item": "minecraft:potion{Potion:\"minecraft:healing\"}",
+      "title": "使徒被重置后的自回血规则",
+      "text": "非下界的不灭重生阶段使徒将每40游戏刻回复相当于自身最大生命值1%%的生命值\n下界的不灭重生阶段使徒将每20游戏刻回复相当于自身最大生命值1%%的生命值\n非不灭重生阶段的使徒正常情况下不会自动恢复生命值"
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "goety:textures/mob_effect/burn_hex.png"
+      ],
+      "title": "被重置后的灼烧魔印施加规则",
+      "border": true,
+      "text": "使徒将不再主动为目标生物常驻灼烧魔印效果，这将变为爆燃领主阶段的能力"
+    },
+    {
+      "type": "patchouli:image",
+      "images": [
+        "minecraft:textures/block/fire_0.png"
+      ],
+      "title": "被重置后的使徒影响天气的规则",
+      "border": true,
+      "text": "只要使徒存在（包括在祭坛被召唤，还未真正现身时），世界的天气将被强制锁定为雷雨（受维度规则限制），冷酷寒冬和爆燃领主头衔将对这一效果产生改变"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "minecraft:fire_charge",
+      "title": "被重置后的下界流星和闪电陷阱使用规则",
+      "text": "这两个技能都不会再被使徒主动使用，而是变为憎恶本质阶段的能力"
+    },
+    {
+      "type": "patchouli:spotlight",
+      "item": "minecraft:bow",
+      "title": "其余改动",
+      "text": "使徒的弓将始终拥有力量Ⅴ和冲击Ⅱ\n使徒位于下界的基岩层上方时尽量不尝试往基岩层下方瞬移"
+    }
+  ]
+}

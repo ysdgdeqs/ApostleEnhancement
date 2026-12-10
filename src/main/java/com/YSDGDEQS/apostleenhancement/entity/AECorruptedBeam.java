@@ -14,6 +14,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Optional;
+
 public class AECorruptedBeam extends CorruptedBeam {
 
     private static final EntityDataAccessor<Integer> DATA_TARGET_ID =
@@ -44,6 +46,14 @@ public class AECorruptedBeam extends CorruptedBeam {
 
     public int getTargetId() {
         return this.entityData.get(DATA_TARGET_ID);
+    }
+
+    @Override
+    public Optional<LivingEntity> getOptionalOwner() {
+        if (this.level().isClientSide) {
+            return Optional.empty();
+        }
+        return super.getOptionalOwner();
     }
 
     @Override
@@ -164,6 +174,15 @@ public class AECorruptedBeam extends CorruptedBeam {
     @Override
     public void tick() {
         this.beamTicks++;
+
+        if (this.level().isClientSide) {
+            this.xo = this.getX();
+            this.yo = this.getY();
+            this.zo = this.getZ();
+            this.yRotO = this.getYRot();
+            this.xRotO = this.getXRot();
+            return;
+        }
 
         LivingEntity owner = this.resolveOwner();
         if (owner == null || !owner.isAlive() || this.beamTicks > MAX_LIFETIME) {

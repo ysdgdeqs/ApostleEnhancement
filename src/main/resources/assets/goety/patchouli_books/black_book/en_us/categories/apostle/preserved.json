@@ -1,0 +1,7 @@
+{
+  "name": "使徒被保留的特性",
+  "description": "被保留的力量",
+  "icon": "minecraft:bow",
+  "parent": "goety:apostle",
+  "sortnum": 0
+}

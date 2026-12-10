@@ -1,0 +1,12 @@
+{
+  "name": "重置后的使徒",
+  "icon": "goety:unholy_blood",
+  "category": "goety:apostle/reworked",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "须知",
+      "text": "使徒的掉落物、属性等均与 Goety 原版的使徒相同。$(br2)因为本 MOD 重置使徒的方式为替换实体，所以理论上来说，所有试图生成原版使徒的行为出现的都将会是本 MOD 的使徒。"
+    }
+  ]
+}

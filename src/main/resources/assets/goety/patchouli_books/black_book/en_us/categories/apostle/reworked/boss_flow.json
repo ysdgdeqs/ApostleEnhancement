@@ -1,0 +1,7 @@
+{
+  "name": "重置后的使徒BOSS战流程",
+  "description": "如堕地狱",
+  "icon": "minecraft:iron_sword",
+  "parent": "goety:apostle/reworked",
+  "sortnum": 0
+}

@@ -1,0 +1,7 @@
+{
+  "name": "使徒的可继承的阶段能力",
+  "description": "涅槃重生",
+  "icon": "minecraft:experience_bottle",
+  "parent": "goety:apostle/reworked",
+  "sortnum": 3
+}

@@ -1,0 +1,7 @@
+{
+  "name": "杂项",
+  "description": "零散的情报",
+  "icon": "minecraft:book",
+  "parent": "goety:apostle",
+  "sortnum": 3
+}

@@ -1,0 +1,7 @@
+{
+  "name": "重置后的使徒",
+  "description": "迎接下界之影的新生",
+  "icon": "goety:unholy_blood",
+  "parent": "goety:apostle",
+  "sortnum": 2
+}

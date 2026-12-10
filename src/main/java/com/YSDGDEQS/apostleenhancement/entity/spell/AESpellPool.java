@@ -18,7 +18,7 @@ public final class AESpellPool {
 
     public void reset(AEApostle apostle) {
         for (AESpellType type : AESpellType.values()) {
-            this.cooldowns[type.ordinal()] = type.initialCooldownSeconds();
+            this.cooldowns[type.ordinal()] = type.initialCooldownSeconds(apostle);
         }
         this.globalCooldown = 0.0F;
     }

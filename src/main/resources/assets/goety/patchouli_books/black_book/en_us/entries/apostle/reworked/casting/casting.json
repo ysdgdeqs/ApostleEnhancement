@@ -1,0 +1,17 @@
+{
+  "name": "使徒的施法机制",
+  "icon": "minecraft:brewing_stand",
+  "category": "goety:apostle/reworked/casting",
+  "pages": [
+    {
+      "type": "patchouli:text",
+      "title": "法术池",
+      "text": "该机制仅在本 MOD 的 1.5 版本及之后生效。$(br2)使徒拥有一个法术池，其中包含使徒可以释放的所有法术。$(br2)池中的法术有 2 个变量：冷却时间和使用权重。"
+    },
+    {
+      "type": "patchouli:text",
+      "title": "选择与冷却",
+      "text": "只要法术的冷却时间已经到了 0，使徒就会尝试释放此法术。$(br2)若有多种法术可供释放，则选择使用权重更大的法术；使用权重相同则随机一种。$(br2)使徒释放完法术后有 3 秒冷却时间，期间无法再次使用法术。"
+    }
+  ]
+}

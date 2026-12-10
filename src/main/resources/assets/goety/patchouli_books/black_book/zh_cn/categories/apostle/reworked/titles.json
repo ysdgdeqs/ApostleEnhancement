@@ -1,0 +1,7 @@
+{
+  "name": "使徒的头衔效果",
+  "description": "力量与荣誉",
+  "icon": "minecraft:nether_star",
+  "parent": "goety:apostle/reworked",
+  "sortnum": 2
+}

@@ -1,0 +1,7 @@
+{
+  "name": "被重置后的使徒的可释放法术",
+  "description": "见识下界之影的伟力",
+  "icon": "minecraft:blaze_powder",
+  "parent": "goety:apostle/reworked",
+  "sortnum": 1
+}

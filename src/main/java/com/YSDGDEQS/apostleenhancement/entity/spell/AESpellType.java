@@ -62,6 +62,13 @@ public enum AESpellType {
         return this.initialCooldownSeconds;
     }
 
+    public float initialCooldownSeconds(AEApostle apostle) {
+        if (this == ARROW_RAIN && apostle != null && apostle.isInNether()) {
+            return 0.0F;
+        }
+        return this.initialCooldownSeconds;
+    }
+
     public int weight() {
         return this.weight;
     }
