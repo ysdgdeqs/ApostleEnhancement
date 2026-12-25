@@ -26,7 +26,7 @@ public class PhaseReborn implements PhaseAbility {
     private static final int NEGATIVE_STEPS = 9;
     private static final double FINAL_BONUS = -0.99D;
     private static final double MIN_MULTIPLIER = 0.01D;
-
+    private static final int REGRESS_LIMIT = BONUS_STEPS + NEGATIVE_STEPS + 1; // 20：最大生命值修正达到 -99%
     private static final int CHECK_INTERVAL = 20;
     private static final double MONOLITH_RANGE = 32.0D;
 
@@ -104,7 +104,11 @@ public class PhaseReborn implements PhaseAbility {
 
     private static void regress(AEApostle apostle) {
         CompoundTag tag = apostle.getPersistentData();
-        tag.putInt(DECAY_KEY, tag.getInt(DECAY_KEY) + 1);
+        int decay = tag.getInt(DECAY_KEY);
+        if (decay >= REGRESS_LIMIT) {
+            return;
+        }
+        tag.putInt(DECAY_KEY, decay + 1);
 
         removeBonus(apostle);
         apostle.setPhase(AEApostlePhase.ATROCIOUS);

@@ -76,7 +76,10 @@ public class AEApostle extends Apostle {
             SynchedEntityData.defineId(AEApostle.class, EntityDataSerializers.STRING);
 
     private boolean suppressEnvTeleport;
-
+    private boolean voidWalking;
+    private double voidWalkY = Double.NaN;
+    private int groundTick;
+    private boolean voidHurtGuard;
     private static final String TAG_PHASE = "AEPhase";
     private static final String TAG_BASE_NAME = "AEBaseName";
     private static final int HEAL_INTERVAL = 5;
@@ -391,6 +394,8 @@ public class AEApostle extends Apostle {
             return;
         }
 
+        this.tickVoidWalk();
+
         LivingEntity currentTarget = this.getTarget();
         if (currentTarget != null && (!currentTarget.isAlive() || currentTarget.isRemoved())) {
             this.setTarget(null);
@@ -508,6 +513,74 @@ public class AEApostle extends Apostle {
             }
         }
         super.teleport();
+    }
+
+    private void tickVoidWalk() {
+        if (this.onGround()) {
+            this.voidWalking = false;
+            this.setNoGravity(false);
+            this.voidWalkY = this.getY();
+            this.groundTick = this.tickCount;
+            return;
+        }
+        if (this.getY() > this.level().getMinBuildHeight() + 64.0D) {
+            this.voidWalking = false;
+            this.setNoGravity(false);
+            this.groundTick = this.tickCount;
+            return;
+        }
+        if (!this.voidWalking) {
+            if (Double.isNaN(this.voidWalkY)) {
+                this.voidWalkY = this.getY();
+                this.groundTick = this.tickCount;
+            }
+            if (this.tickCount - this.groundTick > 40) {
+                return;
+            }
+            if (this.getY() > this.voidWalkY - 2.5D) {
+                return;
+            }
+            if (this.hasSolidBelow(8)) {
+                return;
+            }
+            this.voidWalking = true;
+        }
+        if (this.hasSolidBelow(2)) {
+            this.voidWalking = false;
+            this.setNoGravity(false);
+            return;
+        }
+
+        this.setNoGravity(true);
+        this.setPos(this.getX(), this.voidWalkY, this.getZ());
+        this.fallDistance = 0.0F;
+        this.stuckTime = 0;
+
+        double vx = 0.0D;
+        double vz = 0.0D;
+        LivingEntity target = this.getTarget();
+        if (target != null && target.isAlive()) {
+            double dx = target.getX() - this.getX();
+            double dz = target.getZ() - this.getZ();
+            double dist = Math.sqrt(dx * dx + dz * dz);
+            if (dist > 1.5D) {
+                vx = dx / dist * 0.22D;
+                vz = dz / dist * 0.22D;
+            }
+            this.getLookControl().setLookAt(target, 30.0F, 30.0F);
+        }
+        this.setDeltaMovement(vx, 0.0D, vz);
+    }
+
+    private boolean hasSolidBelow(int blocks) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int i = 1; i <= blocks; i++) {
+            pos.set(this.getX(), this.getY() - i, this.getZ());
+            if (!this.level().getBlockState(pos).isAir()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -720,15 +793,6 @@ public class AEApostle extends Apostle {
             }
         }
 
-        boolean lethal = false;
-        if (this.getPhase() != AEApostlePhase.REBORN) {
-            float floor = Math.max(0.0F, this.getHealth() - 1.0F);
-            if (amount > floor) {
-                amount = floor;
-                lethal = true;
-            }
-        }
-
         if (!this.isInNether()) {
             AbstractObsidianMonolith monolith = this.findMonolith();
             if (monolith != null) {
@@ -736,9 +800,6 @@ public class AEApostle extends Apostle {
                 monolith.invulnerableTime = 0;
                 if (monolith.hurt(source, reduced * MONOLITH_SELF_REDUCTION)) {
                     this.reactToAbsorbedHit(source);
-                    if (lethal) {
-                        this.beginTransition();
-                    }
                     return false;
                 }
                 amount = reduced;
@@ -747,16 +808,21 @@ public class AEApostle extends Apostle {
 
         int savedObsidianInvul = this.obsidianInvul;
         this.obsidianInvul = 0;
-        boolean damaged;
+        this.voidHurtGuard = source.is(DamageTypes.FELL_OUT_OF_WORLD);
         try {
-            damaged = super.hurt(source, amount);
+            return super.hurt(source, amount);
         } finally {
+            this.voidHurtGuard = false;
             this.obsidianInvul = savedObsidianInvul;
         }
-        if (lethal && (damaged || this.getHealth() <= 1.0F)) {
-            this.beginTransition();
+    }
+
+    @Override
+    public void remove(RemovalReason reason) {
+        if (this.voidHurtGuard && reason == RemovalReason.DISCARDED) {
+            return;
         }
-        return damaged;
+        super.remove(reason);
     }
 
     private void reactToAbsorbedHit(DamageSource source) {

@@ -122,6 +122,7 @@ public final class ApostleBossBarOverlay {
     private static final Map<UUID, Float> OBSIDIAN_EXIT = new HashMap<>();
     private static final Map<UUID, Boolean> OBSIDIAN_LINKED = new HashMap<>();
     private static ClientLevel lastLevel;
+    private static int barsOnScreen;
 
     private static final class HitFlash {
         private float health;
@@ -162,6 +163,7 @@ public final class ApostleBossBarOverlay {
             return;
         }
         ensureLevel(level);
+        barsOnScreen++;
 
         if (!MainConfig.SpecialBossBar.get()) {
             return;
@@ -225,6 +227,8 @@ public final class ApostleBossBarOverlay {
             return;
         }
         ensureLevel(level);
+        int bars = barsOnScreen;
+        barsOnScreen = 0;
         if (EXITS.isEmpty()) {
             return;
         }
@@ -250,6 +254,9 @@ public final class ApostleBossBarOverlay {
             float rise = (now - exit.riseStart) / DESCEND_TICKS;
             if (rise >= 1.0F) {
                 iterator.remove();
+                continue;
+            }
+            if (bars > 0) {
                 continue;
             }
             int barY = (int) Mth.lerp(easeInOut(rise), (float) exit.lastY, -(float) FRAME_H);
@@ -383,10 +390,18 @@ public final class ApostleBossBarOverlay {
             }
         }
 
+        boolean clipping = !settled && event.getY() > 12;
+        if (clipping) {
+            graphics.enableScissor(0, targetY,
+                    minecraft.getWindow().getGuiScaledWidth(), targetY + FRAME_H + 2);
+        }
         renderBar(graphics, x, y, interiorWidth, health, (long) spinTicks, frameBlend,
                 spinTicks * SPIN_RADIANS_PER_TICK, SPIN_SCALE * spinScale, spinFade,
                 normalFraction, hitFlash(key, apostle, now), apostle.getRandom(),
                 obsidianAlpha, obsidianAppear, now);
+        if (clipping) {
+            graphics.disableScissor();
+        }
 
         String baseName = apostle.getBaseName();
         if (baseName.isEmpty()) {
@@ -524,9 +539,17 @@ public final class ApostleBossBarOverlay {
 
         float progress = smoothFill(key, bar.getProgress(), now);
 
+        boolean clipping = !settled && event.getY() > 12;
+        if (clipping) {
+            graphics.enableScissor(0, targetY,
+                    minecraft.getWindow().getGuiScaledWidth(), targetY + FRAME_H + 2);
+        }
         renderBar(graphics, x, y, interiorWidth, progress, (long) now, 0.0F,
                 now * SPIN_RADIANS_PER_TICK, SPIN_SCALE, spinFade, 1.0F, 0, null,
                 0.0F, 0.0F, 0.0F);
+        if (clipping) {
+            graphics.disableScissor();
+        }
 
         int alpha = (int) (255.0F * textFade);
         if (alpha >= 8) {

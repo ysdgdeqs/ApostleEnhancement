@@ -10,6 +10,8 @@ import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -54,10 +56,36 @@ public final class ApostleMusicGate {
         if (minecraft.level == null || minecraft.player == null) {
             return null;
         }
-        List<Apostle> found = minecraft.level.getEntitiesOfClass(Apostle.class,
-                minecraft.player.getBoundingBox().inflate(SCAN_RADIUS),
-                apostle -> apostle.isAlive() && !(apostle instanceof AEApostle));
+        AABB box = minecraft.player.getBoundingBox().inflate(SCAN_RADIUS);
+        if (!minecraft.level.getEntitiesOfClass(Apostle.class, box,
+                apostle -> EntityType.getKey(apostle.getType()).getNamespace().equals("apollyon_ascension")).isEmpty()) {
+            return null;
+        }
+        List<Apostle> found = minecraft.level.getEntitiesOfClass(Apostle.class, box,
+                apostle -> apostle.isAlive()
+                        && !(apostle instanceof AEApostle)
+                        && isApollyon(apostle));
         return found.isEmpty() ? null : found.get(0);
+    }
+
+    private static boolean isApollyon(Apostle apostle) {
+        if (EntityType.getKey(apostle.getType()).getNamespace().equals("apollyon_ascension")) {
+            return false;
+        }
+        for (java.lang.reflect.Method method : apostle.getClass().getMethods()) {
+            if (!method.getName().equals("allTitlesApostle_1_20_1$isApollyon")
+                    || method.getParameterCount() != 0) {
+                continue;
+            }
+            try {
+                Object result = method.invoke(apostle);
+                if (result instanceof Boolean value && value) {
+                    return true;
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
     }
 
     private static void takeOver(Minecraft minecraft, Apostle apollyon) {

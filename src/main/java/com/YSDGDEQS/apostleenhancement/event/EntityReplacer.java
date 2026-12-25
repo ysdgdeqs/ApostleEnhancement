@@ -13,6 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
@@ -21,11 +22,14 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 
+import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Mod.EventBusSubscriber(modid = ApostleEnhancement.MOD_ID)
@@ -35,10 +39,36 @@ public final class EntityReplacer {
     private static final String OWNER_TAG = "Owner";
     private static final String REVELATION_SERVANT_ID = "revelationfix:apostle_servant";
     private static final long SWAP_DELAY = 2L;
-
+    private static final Set<String> PROTECTED_ENTITY_IDS = Set.of(
+            "apollyon_ascension:final_apollyon",
+            "apollyon_ascension:terminal_apostle"
+    );
+    private static final String PROTECTED_NAMESPACE = "apollyon_ascension";
+    private static final String APOLLYON_API_METHOD = "allTitlesApostle_1_20_1$isApollyon";
+    private static final ResourceLocation TERMINAL_APOSTLE_ID =
+            ResourceLocation.fromNamespaceAndPath("apollyon_ascension", "terminal_apostle");
     private static final Map<UUID, Pending> PENDING = new HashMap<>();
 
     private EntityReplacer() {
+    }
+
+    private static boolean isApollyonBranded(Entity entity) {
+        for (Method method : entity.getClass().getMethods()) {
+            if (!method.getName().equals(APOLLYON_API_METHOD) || method.getParameterCount() != 0) {
+                continue;
+            }
+            try {
+                Object result = method.invoke(entity);
+                return result instanceof Boolean value && value;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static boolean isApollyonEndArena(ServerLevel server) {
+        return server.dimension() == Level.END
+                && ForgeRegistries.ENTITY_TYPES.getValue(TERMINAL_APOSTLE_ID) != null;
     }
 
     @SubscribeEvent
@@ -51,6 +81,15 @@ public final class EntityReplacer {
             return;
         }
         if (!(event.getLevel() instanceof ServerLevel server)) {
+            return;
+        }
+        if (isProtected(entity)) {
+            return;
+        }
+        if (isApollyonBranded(entity)) {
+            return;
+        }
+        if (isApollyonEndArena(server)) {
             return;
         }
         boolean servant = isRevelationServant(entity);
@@ -92,6 +131,12 @@ public final class EntityReplacer {
             if (!(entity instanceof Apostle) || entity instanceof AEApostle || entity.isRemoved()) {
                 continue;
             }
+            if (isApollyonBranded(entity)) {
+                continue;
+            }
+            if (isApollyonEndArena(server)) {
+                continue;
+            }
             CompoundTag tag = new CompoundTag();
             entity.saveWithoutId(tag);
             if (tag.getBoolean(APOLLYON_TAG)) {
@@ -99,6 +144,13 @@ public final class EntityReplacer {
             }
             replace(entity, server, tag, true);
         }
+    }
+
+    private static boolean isProtected(Entity entity) {
+        ResourceLocation id = EntityType.getKey(entity.getType());
+        return PROTECTED_ENTITY_IDS.contains(id.toString())
+                || id.getNamespace().equals(PROTECTED_NAMESPACE)
+                || id.getNamespace().equals("goety_revelation_apotheosis");
     }
 
     private static void replace(Entity entity, ServerLevel server, CompoundTag tag, boolean servant) {
